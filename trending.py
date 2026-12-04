@@ -119,6 +119,7 @@ def fetch_stars(repos: list[str], cutoff: datetime, max_pages: int, token: str, 
     forbidden: dict[str, str] = {}  # repo -> mensagem (ex.: organização que bloqueia tokens fine-grained)
     readable = 0  # repositórios cuja primeira página de stargazers veio
     unordered = 0  # páginas que vieram fora de ordem (reordenadas localmente)
+    empty = 0  # repositórios lidos com totalCount 0 (todos os candidatos têm >= min_stars)
     diag = 0
     while pending:
         items = list(pending.items())[:batch]
@@ -148,6 +149,8 @@ def fetch_stars(repos: list[str], cutoff: datetime, max_pages: int, token: str, 
                 continue
             if pages[repo] == 1:
                 readable += 1
+                if not conn.get("totalCount"):
+                    empty += 1
             times = [datetime.fromisoformat(e["starredAt"].replace("Z", "+00:00")) for e in conn["edges"]]
             times.reverse()  # página em ordem ASC: inverte para começar pela estrela mais recente
             if any(a < b for a, b in zip(times, times[1:])):
@@ -168,6 +171,12 @@ def fetch_stars(repos: list[str], cutoff: datetime, max_pages: int, token: str, 
                 pending[repo] = conn["pageInfo"]["startCursor"]
             elif more:
                 out[repo]["capped"] = True
+    if readable and empty == readable:
+        raise SystemExit(
+            f"ERRO: o token leu {readable} repositórios, mas todos vieram com 0 stargazers, embora tenham "
+            "estrelas. O token passa pela permissão e não enxerga os dados; isso aconteceu com um fine-grained "
+            "com 'Starring'. Use no secret GH_PAT um token classic sem escopos."
+        )
     if unordered:
         print(f"AVISO: {unordered} páginas de stargazers vieram fora de ordem e foram reordenadas", file=sys.stderr)
     if forbidden:

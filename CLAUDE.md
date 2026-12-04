@@ -16,7 +16,8 @@ Ranking diário de repositórios do GitHub por tópico, medido pelas estrelas ga
 - Se o rate limit acabar no meio, entram só os repositórios com contagem completa (nunca números subcontados) e a página mostra "resultado parcial".
 - As actions estão nas majors com Node 24 (checkout v7, setup-python v7, configure-pages v6, upload-pages-artifact v5, deploy-pages v5), porque o Node 20 foi descontinuado nos runners.
 - Sessões do Claude Code na nuvem não alcançam a GraphQL do GitHub nem as rotas de Pages e secrets. Ali só dá para testar com a API simulada; a execução real precisa do Actions ou de uma máquina local.
-- Com `orderBy: STARRED_AT DESC` + `first`, o run de 2026-12-04 leu os 228 repositórios sem erro, mas não contou nenhuma estrela na janela. A explicação provável é que a API ignorou o DESC e devolveu as mais antigas primeiro. Por isso a leitura passou para ASC + `last`/`before`, que traz as mais recentes primeiro de qualquer jeito, e o log mostra um `diag` com `totalCount` e o intervalo de datas dos 5 primeiros repositórios. Páginas fora de ordem são reordenadas e contadas num AVISO.
+- Run de 2026-12-04 com o `GH_PAT` fine-grained ("Public repositories" + "Starring: Read-only"): sem erro, mas `stargazers.totalCount = 0` em todos os 228 repositórios, que têm 20 estrelas ou mais. O token passa pela permissão e não enxerga os dados. A hipótese anterior, de que a API ignorava o `orderBy`, foi descartada pelo `diag`. O script agora para com erro claro nesse caso. Token recomendado: classic sem escopos.
+- A leitura usa ASC + `last`/`before`, que traz as estrelas mais recentes primeiro mesmo se o `orderBy` for ignorado. O log mostra um `diag` com `totalCount` e o intervalo de datas dos 5 primeiros repositórios.
 - Os baldes diários são períodos de 24h contados a partir do corte da janela; datas de calendário ficaram de fora.
 - As flags `novo`, `poucos forks` e `pico de 1 dia` são heurísticas e servem só de sinal para conferência manual.
 
