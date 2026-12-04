@@ -10,15 +10,18 @@ Ranking diário de repositórios do GitHub por tópico, medido pelas estrelas ga
 
 ## Decisões e descobertas
 - O `GITHUB_TOKEN` do Actions faz as buscas, mas recebe FORBIDDEN ("Resource not accessible by integration") ao ler stargazers de terceiros, tanto na GraphQL quanto na REST. Por isso o secret `GH_PAT` é obrigatório. Um caminho de fallback via REST foi tentado e removido (commit 760236c).
-- O script para com erro claro se o token não ler stargazers e também se o resultado vier vazio, para nunca publicar uma página em branco.
+- O script para com erro claro se o token não ler stargazers de nenhum repositório e também se o resultado vier vazio, para nunca publicar uma página em branco.
+- FORBIDDEN em um repositório só tira esse repositório do ranking e aparece no log. Organizações podem bloquear tokens fine-grained; antes, um único caso derrubava o run inteiro, e isso aconteceu no primeiro run com `GH_PAT` (2026-12-04).
+- O workflow confere o Pages (`configure-pages`) e o secret `GH_PAT` antes da coleta, para falhar em segundos e não depois de ~50 buscas. O script recebe só o `GH_PAT`.
+- Se o rate limit acabar no meio, entram só os repositórios com contagem completa (nunca números subcontados) e a página mostra "resultado parcial".
+- As actions estão nas majors com Node 24 (checkout v7, setup-python v7, configure-pages v6, upload-pages-artifact v5, deploy-pages v5), porque o Node 20 foi descontinuado nos runners.
+- Sessões do Claude Code na nuvem não alcançam a GraphQL do GitHub nem as rotas de Pages e secrets. Ali só dá para testar com a API simulada; a execução real precisa do Actions ou de uma máquina local.
 - Os baldes diários são períodos de 24h contados a partir do corte da janela; datas de calendário ficaram de fora.
 - As flags `novo`, `poucos forks` e `pico de 1 dia` são heurísticas e servem só de sinal para conferência manual.
 
 ## Status (2026-12-04)
-- O código está na `main`. As três primeiras execuções falharam por pendências de configuração, sem bug no código.
-- Pendências do dono do repositório:
-  1. Settings → Pages → Source: GitHub Actions.
-  2. Criar o secret `GH_PAT` com um token fine-grained somente leitura de repositórios públicos (ou um classic sem escopos).
+- O código está na `main`. As quatro primeiras execuções falharam por falta do `GH_PAT` (o log mostra `GH_PAT:` vazio), sem bug no código. Robustez e workflow revisados no branch `bot/zen-mccarthy-m7rbb5`.
+- Pages ativado e secret `GH_PAT` criado pelo dono em 2026-12-04.
 
 ## Próximos passos possíveis
 - Histórico: gravar o `data.json` diário numa branch `data` (exige `contents: write`) e mostrar a tendência entre dias.

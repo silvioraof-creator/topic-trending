@@ -30,11 +30,12 @@ class RateLimited(Exception):
     pass
 
 
-STATE = {"remaining": None, "calls": 0}
+STATE = {"remaining": None, "calls": 0, "errors": []}
 
 
 def gql(query: str, variables: dict | None, token: str, retries: int = 4) -> dict:
     body = json.dumps({"query": query, "variables": variables or {}}).encode()
+    STATE["errors"] = []
     for attempt in range(retries):
         req = urllib.request.Request(
             API,
@@ -63,12 +64,10 @@ def gql(query: str, variables: dict | None, token: str, retries: int = 4) -> dic
             msg = json.dumps(data["errors"], ensure_ascii=False)[:800]
             if not data.get("data"):
                 raise RuntimeError(msg)
-            if any(e.get("type") == "FORBIDDEN" and "stargazers" in (e.get("path") or []) for e in data["errors"]):
-                raise SystemExit(
-                    "ERRO: este token não pode ler stargazers de outros repositórios. O GITHUB_TOKEN "
-                    "automático do Actions tem esse bloqueio; crie um token pessoal e salve como secret GH_PAT."
-                )
-            print(f"  aviso GraphQL: {msg}", file=sys.stderr)
+            STATE["errors"] = data["errors"]
+            other = [e for e in data["errors"] if e.get("type") != "FORBIDDEN"]
+            if other:
+                print(f"  aviso GraphQL: {json.dumps(other, ensure_ascii=False)[:800]}", file=sys.stderr)
         if STATE["remaining"] is not None and STATE["remaining"] < 30:
             raise RateLimited(f"rate limit quase esgotado ({STATE['remaining']})")
         return data["data"]
@@ -105,22 +104,45 @@ def _repo_block(alias: str, full: str, after: str | None) -> str:
     return f"{alias}: repository(owner: {json.dumps(owner)}, name: {json.dumps(name)}) {{ {STAR_FIELDS % cursor} }}"
 
 
-def fetch_stars(repos: list[str], cutoff: datetime, max_pages: int, token: str, batch: int = 10) -> dict[str, dict]:
-    """Retorna {repo: {"times": [datetime...], "capped": bool}} com estrelas >= cutoff."""
+def fetch_stars(repos: list[str], cutoff: datetime, max_pages: int, token: str, batch: int = 10) -> tuple[dict[str, dict], bool]:
+    """Retorna ({repo: {"times": [...], "capped": bool}}, parcial).
+
+    Só entram repositórios com a contagem concluída: se o rate limit acabar no meio, os que
+    ainda tinham páginas pendentes ficam de fora em vez de aparecerem com número subcontado.
+    """
     out = {r: {"times": [], "capped": False} for r in repos}
     pending = {r: None for r in repos}  # repo -> cursor
     pages = {r: 0 for r in repos}
+    forbidden: dict[str, str] = {}  # repo -> mensagem (ex.: organização que bloqueia tokens fine-grained)
+    readable = 0  # repositórios cuja primeira página de stargazers veio
     while pending:
         items = list(pending.items())[:batch]
         query = "query {\n" + "\n".join(_repo_block(f"r{i}", r, c) for i, (r, c) in enumerate(items)) + "\n}"
-        data = gql(query, None, token)
+        try:
+            data = gql(query, None, token)
+        except RateLimited as e:
+            print(f"AVISO: {e}; {len(pending)} repositórios sem contagem completa ficam de fora", file=sys.stderr)
+            for r in pending:
+                out.pop(r, None)
+            return out, True
+        for e in STATE["errors"]:
+            path = e.get("path") or []
+            if e.get("type") == "FORBIDDEN" and path and path[0].startswith("r") and path[0][1:].isdigit():
+                repo = items[int(path[0][1:])][0]
+                if repo not in forbidden:
+                    forbidden[repo] = e.get("message", "")
         for i, (repo, _) in enumerate(items):
             node = (data or {}).get(f"r{i}")
             pages[repo] += 1
             del pending[repo]
-            if not node:
+            if repo in forbidden:
+                out.pop(repo, None)
                 continue
-            conn = node["stargazers"]
+            conn = (node or {}).get("stargazers")
+            if not conn:  # repositório removido/renomeado ou erro parcial nesse alias
+                continue
+            if pages[repo] == 1:
+                readable += 1
             reached_cutoff = False
             for e in conn["edges"]:
                 t = datetime.fromisoformat(e["starredAt"].replace("Z", "+00:00"))
@@ -133,7 +155,17 @@ def fetch_stars(repos: list[str], cutoff: datetime, max_pages: int, token: str, 
                 pending[repo] = conn["pageInfo"]["endCursor"]
             elif more:
                 out[repo]["capped"] = True
-    return out
+    if forbidden:
+        print(f"AVISO: {len(forbidden)} de {len(repos)} repositórios negaram leitura de stargazers e ficam de fora:", file=sys.stderr)
+        for r, m in list(forbidden.items())[:15]:
+            print(f"  {r}: {m}", file=sys.stderr)
+        if readable == 0:
+            raise SystemExit(
+                "ERRO: o token não leu stargazers de nenhum repositório. O GITHUB_TOKEN do Actions tem esse "
+                "bloqueio; use um token pessoal no secret GH_PAT (fine-grained com 'Public repositories' ou classic sem escopos). "
+                f"Mensagem da API: {next(iter(forbidden.values()))}"
+            )
+    return out, False
 
 
 # ---------------------------------------------------------------- lógica
@@ -165,13 +197,7 @@ def collect(cfg: dict, token: str, now: datetime) -> dict:
 
     all_repos = sorted({r for m in group_members.values() for r in m})
     print(f"medindo estrelas de {len(all_repos)} repositórios", file=sys.stderr)
-    partial = False
-    try:
-        stars = fetch_stars(all_repos, cutoff, cfg["max_pages_per_repo"], token)
-    except RateLimited as e:
-        print(f"AVISO: {e}; publicando resultado parcial", file=sys.stderr)
-        partial = True
-        stars = {}
+    stars, partial = fetch_stars(all_repos, cutoff, cfg["max_pages_per_repo"], token)
 
     # baldes de 24h contados a partir do corte; o rótulo é a data de fim de cada período
     days = [(cutoff + timedelta(days=i + 1)).date() for i in range(window)]
