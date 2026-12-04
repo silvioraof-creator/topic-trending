@@ -20,7 +20,7 @@ import time
 import tomllib
 import urllib.error
 import urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 API = "https://api.github.com/graphql"
@@ -144,11 +144,20 @@ def star_history(repo: str, token: str, since: datetime) -> dict:
     """
     data, link = rest_get(f"/repos/{repo}/stargazers/history", token)
     weeks = list(data)
-    newest = max((w["week"] for w in weeks), default=0)
+    need = since.timestamp() - 7 * 86400
     last = _link(link, "last")
-    if last and newest < since.timestamp() - 7 * 86400:
-        more, _ = rest_get(last, token)
-        weeks += list(more)
+    if last and max((w["week"] for w in weeks), default=0) < need:
+        # a primeira página traz as semanas mais antigas; as recentes estão na última e nas anteriores a ela
+        m = re.search(r"([?&]page=)(\d+)", last)
+        page = int(m.group(2)) if m else None
+        url = last
+        while url:
+            more, _ = rest_get(url, token)
+            more = list(more)
+            weeks += more
+            page = page - 1 if page else None
+            oldest = min((w["week"] for w in more), default=0)
+            url = (last[: m.start(2)] + str(page) + last[m.end(2):]) if (m and page and page > 1 and oldest > need) else None
     by_day: dict[str, int] = {}
     for w in weeks:
         start = datetime.fromtimestamp(w["week"], timezone.utc)
@@ -158,19 +167,17 @@ def star_history(repo: str, token: str, since: datetime) -> dict:
     return by_day
 
 
-def fetch_history(repos: list[str], days: list[str], token: str, workers: int = 6) -> tuple[dict[str, list[int]], bool]:
-    """Retorna ({repo: [estrelas por dia em `days`]}, parcial). Repositórios que falharem ficam de fora."""
+def fetch_history(repos: list[str], since: datetime, token: str, workers: int = 6) -> tuple[dict[str, dict[str, int]], bool]:
+    """Retorna ({repo: {dia ISO: estrelas}} desde `since`, parcial). Repositórios que falharem ficam de fora."""
     from concurrent.futures import ThreadPoolExecutor
 
-    since = datetime.fromisoformat(days[0]).replace(tzinfo=timezone.utc)
-    out: dict[str, list[int]] = {}
+    out: dict[str, dict[str, int]] = {}
     failed: dict[str, str] = {}
     partial = False
 
     def one(repo: str):
         try:
-            h = star_history(repo, token, since)
-            return repo, [h.get(d, 0) for d in days], None
+            return repo, star_history(repo, token, since), None
         except urllib.error.HTTPError as e:
             return repo, None, f"HTTP {e.code}: {e.read()[:150].decode(errors='replace')}"
         except Exception as e:
@@ -182,9 +189,9 @@ def fetch_history(repos: list[str], days: list[str], token: str, workers: int = 
                 failed[repo] = err
             else:
                 out[repo] = daily
-    for i, repo in enumerate(repos[:3]):
+    for repo in repos[:3]:
         if repo in out:
-            print(f"  diag {repo}: {dict(zip(days, out[repo]))}", file=sys.stderr)
+            print(f"  diag {repo}: {sorted(out[repo].items())[-7:]}", file=sys.stderr)
     if failed:
         partial = True
         print(f"AVISO: {len(failed)} de {len(repos)} repositórios sem histórico de estrelas:", file=sys.stderr)
@@ -227,14 +234,28 @@ def collect(cfg: dict, token: str, now: datetime) -> dict:
     print(f"medindo estrelas de {len(all_repos)} repositórios", file=sys.stderr)
     # dias de calendário UTC; o último é hoje, ainda incompleto
     days = [(now - timedelta(days=window - 1 - i)).date().isoformat() for i in range(window)]
-    history, partial = fetch_history(all_repos, days, token)
+    hw = cfg.get("history_weeks", 26)
+    today = now.date()
+    this_sunday = today - timedelta(days=(today.weekday() + 1) % 7)
+    weeks = [this_sunday - timedelta(weeks=hw - 1 - i) for i in range(hw)]
+    since = datetime.combine(min(weeks[0], date.fromisoformat(days[0])), datetime.min.time(), timezone.utc)
+    history, partial = fetch_history(all_repos, since, token)
 
     def build(full: str) -> dict | None:
-        daily = history.get(full)
+        by_day = history.get(full)
+        daily = [by_day.get(d, 0) for d in days] if by_day else None
         if not daily or not sum(daily):
             return None
         m = repo_meta[full]
         gained = sum(daily)
+        # estrelas acumuladas ao fim de cada semana, reconstruídas para trás a partir do total atual
+        wgain = [sum(by_day.get((w + timedelta(days=k)).isoformat(), 0) for k in range(7)) for w in weeks]
+        cum, acc = [0] * hw, m["stargazerCount"]
+        for i in range(hw - 1, -1, -1):
+            cum[i] = max(acc, 0)
+            acc -= wgain[i]
+        created = date.fromisoformat(m["createdAt"][:10])
+        cum = [None if w + timedelta(days=6) < created else c for w, c in zip(weeks, cum)]
         total = m["stargazerCount"]
         flags = []
         if m["createdAt"][:10] >= (now - timedelta(days=30)).date().isoformat():
@@ -257,6 +278,8 @@ def collect(cfg: dict, token: str, now: datetime) -> dict:
             "capped": False,
             "growth_pct": round(100 * gained / max(total - gained, 1), 1),
             "daily": daily,
+            "weekly": wgain,
+            "cumulative": cum,
             "flags": flags,
         }
 
@@ -274,6 +297,7 @@ def collect(cfg: dict, token: str, now: datetime) -> dict:
         "generated_at": now.isoformat(timespec="minutes"),
         "window_days": window,
         "days": days,
+        "weeks": [w.isoformat() for w in weeks],
         "partial": partial,
         "api_calls": STATE["calls"],
         "rate_remaining": STATE["remaining"],
@@ -298,6 +322,10 @@ def mock_data(cfg: dict, now: datetime) -> dict:
     rnd = random.Random(now.date().isoformat())
     window = cfg["window_days"]
     langs = ["Python", "TypeScript", "Rust", "Go", "C++", ""]
+    hw = cfg.get("history_weeks", 26)
+    today = now.date()
+    this_sunday = today - timedelta(days=(today.weekday() + 1) % 7)
+    weeks = [this_sunday - timedelta(weeks=hw - 1 - i) for i in range(hw)]
     groups = {}
     for gid, g in cfg["groups"].items():
         rows = []
@@ -306,6 +334,15 @@ def mock_data(cfg: dict, now: datetime) -> dict:
             gained = sum(daily)
             stars = gained + rnd.randint(50, 20000)
             topic = g["topics"][i % len(g["topics"])]
+            start = rnd.randint(0, hw // 2) if i % 3 == 0 else 0  # alguns "nascem" no meio da série
+            weekly = [0 if k < start else rnd.randint(5, 150) * (1 + k // 8) for k in range(hw)]
+            weekly[-1] = gained
+            stars = max(stars, sum(weekly) + rnd.randint(10, 3000))
+            cum, acc = [0] * hw, stars
+            for k in range(hw - 1, -1, -1):
+                cum[k] = max(acc, 0)
+                acc -= weekly[k]
+            cum = [None if k < start else c for k, c in enumerate(cum)]
             rows.append({
                 "repo": f"exemplo/{topic}-demo-{i + 1}",
                 "url": None,
@@ -320,6 +357,8 @@ def mock_data(cfg: dict, now: datetime) -> dict:
                 "capped": False,
                 "growth_pct": round(100 * gained / max(stars - gained, 1), 1),
                 "daily": daily,
+                "weekly": weekly,
+                "cumulative": cum,
                 "flags": ["exemplo"],
             })
         rows.sort(key=lambda x: -x["gained"])
@@ -328,6 +367,7 @@ def mock_data(cfg: dict, now: datetime) -> dict:
         "generated_at": now.isoformat(timespec="minutes"),
         "window_days": window,
         "days": [(now - timedelta(days=window - 1 - i)).date().isoformat() for i in range(window)],
+        "weeks": [w.isoformat() for w in weeks],
         "partial": False,
         "api_calls": STATE["calls"],
         "rate_remaining": STATE["remaining"],
