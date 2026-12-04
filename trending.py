@@ -146,8 +146,10 @@ def star_history(repo: str, token: str, since: datetime) -> dict:
     weeks = list(data)
     need = since.timestamp() - 7 * 86400
     last = _link(link, "last")
-    if last and max((w["week"] for w in weeks), default=0) < need:
-        # a primeira página traz as semanas mais antigas; as recentes estão na última e nas anteriores a ela
+    if last:
+        # Há mais de uma página e a primeira traz as semanas mais antigas: as recentes estão na última e nas
+        # anteriores a ela. Ir à última sempre, e não só quando a primeira termina antes de `since`: um repositório
+        # de 40 semanas tem a primeira página terminando há ~10 semanas, e a janela recente ficaria zerada.
         m = re.search(r"([?&]page=)(\d+)", last)
         page = int(m.group(2)) if m else None
         url = last
