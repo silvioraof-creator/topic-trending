@@ -105,22 +105,32 @@ def _repo_block(alias: str, full: str, after: str | None) -> str:
     return f"{alias}: repository(owner: {json.dumps(owner)}, name: {json.dumps(name)}) {{ {STAR_FIELDS % cursor} }}"
 
 
-def fetch_stars(repos: list[str], cutoff: datetime, max_pages: int, token: str, batch: int = 10) -> dict[str, dict]:
-    """Retorna {repo: {"times": [datetime...], "capped": bool}} com estrelas >= cutoff."""
+def fetch_stars(repos: list[str], cutoff: datetime, max_pages: int, token: str, batch: int = 10) -> tuple[dict[str, dict], bool]:
+    """Retorna ({repo: {"times": [...], "capped": bool}}, parcial).
+
+    Só entram repositórios com a contagem concluída: se o rate limit acabar no meio, os que
+    ainda tinham páginas pendentes ficam de fora em vez de aparecerem com número subcontado.
+    """
     out = {r: {"times": [], "capped": False} for r in repos}
     pending = {r: None for r in repos}  # repo -> cursor
     pages = {r: 0 for r in repos}
     while pending:
         items = list(pending.items())[:batch]
         query = "query {\n" + "\n".join(_repo_block(f"r{i}", r, c) for i, (r, c) in enumerate(items)) + "\n}"
-        data = gql(query, None, token)
+        try:
+            data = gql(query, None, token)
+        except RateLimited as e:
+            print(f"AVISO: {e}; {len(pending)} repositórios sem contagem completa ficam de fora", file=sys.stderr)
+            for r in pending:
+                out.pop(r, None)
+            return out, True
         for i, (repo, _) in enumerate(items):
             node = (data or {}).get(f"r{i}")
             pages[repo] += 1
             del pending[repo]
-            if not node:
+            conn = (node or {}).get("stargazers")
+            if not conn:  # repositório removido/renomeado ou erro parcial nesse alias
                 continue
-            conn = node["stargazers"]
             reached_cutoff = False
             for e in conn["edges"]:
                 t = datetime.fromisoformat(e["starredAt"].replace("Z", "+00:00"))
@@ -133,7 +143,7 @@ def fetch_stars(repos: list[str], cutoff: datetime, max_pages: int, token: str, 
                 pending[repo] = conn["pageInfo"]["endCursor"]
             elif more:
                 out[repo]["capped"] = True
-    return out
+    return out, False
 
 
 # ---------------------------------------------------------------- lógica
@@ -165,13 +175,7 @@ def collect(cfg: dict, token: str, now: datetime) -> dict:
 
     all_repos = sorted({r for m in group_members.values() for r in m})
     print(f"medindo estrelas de {len(all_repos)} repositórios", file=sys.stderr)
-    partial = False
-    try:
-        stars = fetch_stars(all_repos, cutoff, cfg["max_pages_per_repo"], token)
-    except RateLimited as e:
-        print(f"AVISO: {e}; publicando resultado parcial", file=sys.stderr)
-        partial = True
-        stars = {}
+    stars, partial = fetch_stars(all_repos, cutoff, cfg["max_pages_per_repo"], token)
 
     # baldes de 24h contados a partir do corte; o rótulo é a data de fim de cada período
     days = [(cutoff + timedelta(days=i + 1)).date() for i in range(window)]

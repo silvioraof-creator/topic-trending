@@ -21,17 +21,25 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - name: Conferir Pages
+        uses: actions/configure-pages@v6   # falha se Settings > Pages > Source não estiver em "GitHub Actions"
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+      - name: Conferir secret GH_PAT
+        env:
+          GH_PAT: ${{ secrets.GH_PAT }}
+        run: |
+          if [ -z "$GH_PAT" ]; then
+            echo "::error title=Secret GH_PAT ausente::O GITHUB_TOKEN do Actions não lê stargazers de outros repositórios. Crie um token pessoal (fine-grained, só leitura de repositórios públicos) e salve em Settings > Secrets and variables > Actions com o nome GH_PAT."
+            exit 1
+          fi
       - name: Gerar ranking
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_PAT: ${{ secrets.GH_PAT }}   # opcional: limite de API maior
+          GH_PAT: ${{ secrets.GH_PAT }}   # obrigatório: o GITHUB_TOKEN recebe FORBIDDEN em stargazers
         run: python trending.py --out site
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site
 
@@ -43,4 +51,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
