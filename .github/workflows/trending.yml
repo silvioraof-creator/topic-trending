@@ -32,7 +32,8 @@ jobs:
       - name: Gerar ranking
         id: gerar
         env:
-          GH_PAT: ${{ secrets.GH_PAT }}   # obrigatório: o GITHUB_TOKEN recebe FORBIDDEN em stargazers
+          GH_PAT: ${{ secrets.GH_PAT }}            # preferido: limite de API maior
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} # reserva: o histórico de estrelas só exige metadata=read
         # Se a coleta falhar, o script publica uma página com dados fictícios e o motivo da falha (código 3)
         run: |
           set +e
