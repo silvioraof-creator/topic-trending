@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Topic Trending</title>
 <style>
-:root{--bg:#fff;--fg:#1f2328;--mut:#656d76;--bd:#d0d7de;--acc:#0969da;--bar:#2da44e;--warn:#9a6700;--chip:#f6f8fa}
-@media (prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--mut:#8d96a0;--bd:#30363d;--acc:#4493f8;--bar:#3fb950;--warn:#d29922;--chip:#161b22}}
+:root{--bg:#fff;--fg:#1f2328;--mut:#656d76;--bd:#d0d7de;--acc:#0969da;--bar:#2da44e;--warn:#9a6700;--chip:#f6f8fa;--err:#cf222e}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--mut:#8d96a0;--bd:#30363d;--acc:#4493f8;--bar:#3fb950;--warn:#d29922;--chip:#161b22;--err:#f85149}}
 *{box-sizing:border-box}body{margin:0;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;background:var(--bg);color:var(--fg)}
 header{padding:20px 16px 8px;max-width:1100px;margin:auto}h1{margin:0 0 4px;font-size:22px}.meta{color:var(--mut);font-size:13px}
 nav{display:flex;gap:6px;flex-wrap:wrap;padding:8px 16px;max-width:1100px;margin:auto;position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--bd);z-index:1}
@@ -17,11 +17,18 @@ main{max-width:1100px;margin:auto;padding:8px 16px 40px}.tags{color:var(--mut);f
 .rk{color:var(--mut);font-variant-numeric:tabular-nums;text-align:right}.nm a{color:var(--acc);font-weight:600;text-decoration:none;word-break:break-all}
 .ds{color:var(--mut);margin:2px 0}.sm{font-size:12px;color:var(--mut)}.fl{display:inline-block;font-size:11px;padding:0 6px;border:1px solid var(--warn);color:var(--warn);border-radius:999px;margin-left:4px}
 .gn{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}.gn small{display:block;font-weight:400;color:var(--mut)}
-svg{display:block}.empty{color:var(--mut);padding:24px 0}.warn{color:var(--warn)}
+svg{display:block}
+#banners{max-width:1100px;margin:auto;padding:0 16px}
+.bn{margin-top:12px;padding:10px 14px;border-radius:8px;border:1px solid;font-size:14px}
+.bn b{display:block;margin-bottom:2px}.bn a{color:inherit}
+.bn.mock{border-color:var(--warn);color:var(--warn);background:color-mix(in srgb,var(--warn) 10%,transparent)}
+.bn.err{border-color:var(--err);color:var(--err);background:color-mix(in srgb,var(--err) 10%,transparent)}
+.bn.ok{border-color:var(--bar);color:var(--bar)}.empty{color:var(--mut);padding:24px 0}.warn{color:var(--warn)}
 @media (max-width:640px){.row{grid-template-columns:28px 1fr 70px}.sp{display:none}}
 </style>
 </head>
 <body>
+<div id="banners"></div>
 <header><h1>Topic Trending</h1><div class="meta" id="meta"></div></header>
 <nav id="tabs"></nav>
 <main id="list"></main>
@@ -47,7 +54,9 @@ function show(gid){
   if (!g.repos.length) { L.appendChild(el('div', 'empty', 'Nenhum repositório ganhou estrelas na janela.')); return; }
   g.repos.forEach((r, i) => {
     const row = el('div', 'row'); row.appendChild(el('div', 'rk', i + 1));
-    const c = el('div', 'nm'), a = el('a', null, r.repo); a.href = r.url; a.target = '_blank'; a.rel = 'noopener'; c.appendChild(a);
+    const c = el('div', 'nm');
+    if (r.url) { const a = el('a', null, r.repo); a.href = r.url; a.target = '_blank'; a.rel = 'noopener'; c.appendChild(a); }
+    else c.appendChild(el('strong', null, r.repo));
     r.flags.forEach(f => c.appendChild(el('span', 'fl', f)));
     if (r.description) c.appendChild(el('div', 'ds', r.description));
     c.appendChild(el('div', 'sm', [r.language, `★ ${fmt(r.stars)}`, `forks ${fmt(r.forks)}`, `issues ${fmt(r.issues)}`, `criado ${r.created}`].filter(Boolean).join(' · ')));
@@ -59,9 +68,24 @@ function show(gid){
   history.replaceState(null, '', '#' + gid);
 }
 
+function banners(){
+  const B = document.getElementById('banners'), st = DATA.status || {ok: true};
+  const box = (cls, title, text, link) => { const d = el('div', 'bn ' + cls); d.setAttribute('role', 'status');
+    d.appendChild(el('b', null, title)); if (text) d.appendChild(el('span', null, text));
+    if (link) { d.appendChild(document.createTextNode(' ')); const a = el('a', null, 'Ver o log do run'); a.href = link; a.target = '_blank'; a.rel = 'noopener'; d.appendChild(a); }
+    B.appendChild(d); };
+  const when = st.attempted_at ? new Date(st.attempted_at).toLocaleString('pt-BR') : '';
+  if (!st.ok) box('err', `A última atualização falhou${when ? ' em ' + when : ''}.`, `Motivo: ${st.message || 'desconhecido'}`, st.run_url);
+  else box('ok', `Última atualização concluída${when ? ' em ' + when : ''}.`, '', null);
+  if (DATA.mock) box('mock', 'DADOS NÃO REAIS: página de teste (mockup).', 'Os repositórios, estrelas e gráficos abaixo são fictícios e servem só para testar o layout. Não representam nenhum projeto do GitHub.', null);
+}
+
 (function(){
+  banners();
   const m = document.getElementById('meta');
-  m.textContent = `Estrelas ganhas nos últimos ${DATA.window_days} dias · atualizado em ${new Date(DATA.generated_at).toLocaleString('pt-BR')} · dados em data.json`;
+  m.textContent = DATA.mock
+    ? `Exemplo fictício · janela de ${DATA.window_days} dias · gerado em ${new Date(DATA.generated_at).toLocaleString('pt-BR')}`
+    : `Estrelas ganhas nos últimos ${DATA.window_days} dias · atualizado em ${new Date(DATA.generated_at).toLocaleString('pt-BR')} · dados em data.json`;
   if (DATA.partial) m.appendChild(el('span', 'warn', ' · resultado parcial (limite da API)'));
   const T = document.getElementById('tabs');
   Object.entries(DATA.groups).forEach(([gid, g]) => { const b = el('button', null, g.label); b.dataset.g = gid; b.onclick = () => show(gid); T.appendChild(b); });

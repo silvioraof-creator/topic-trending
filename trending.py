@@ -293,22 +293,99 @@ def render(data: dict, out: Path) -> None:
     (out / "index.html").write_text(tpl.replace("/*__DATA__*/null", safe), encoding="utf-8")
 
 
+def mock_data(cfg: dict, now: datetime) -> dict:
+    """Dados fictícios para a página de teste. Nomes 'exemplo/...' e sem links: nada aqui é real."""
+    import random
+
+    rnd = random.Random(now.date().isoformat())
+    window = cfg["window_days"]
+    cutoff = now - timedelta(days=window)
+    langs = ["Python", "TypeScript", "Rust", "Go", "C++", ""]
+    groups = {}
+    for gid, g in cfg["groups"].items():
+        rows = []
+        for i in range(8):
+            daily = [rnd.randint(0, 60) for _ in range(window)]
+            gained = sum(daily)
+            stars = gained + rnd.randint(50, 20000)
+            topic = g["topics"][i % len(g["topics"])]
+            rows.append({
+                "repo": f"exemplo/{topic}-demo-{i + 1}",
+                "url": None,
+                "description": "Repositório fictício, gerado só para testar a página.",
+                "language": rnd.choice(langs),
+                "topics": [topic],
+                "stars": stars,
+                "forks": rnd.randint(0, stars // 5),
+                "issues": rnd.randint(0, 300),
+                "created": (now - timedelta(days=rnd.randint(3, 900))).date().isoformat(),
+                "gained": gained,
+                "capped": False,
+                "growth_pct": round(100 * gained / max(stars - gained, 1), 1),
+                "daily": daily,
+                "flags": ["exemplo"],
+            })
+        rows.sort(key=lambda x: -x["gained"])
+        groups[gid] = {"label": g["label"], "topics": g["topics"], "candidates": len(rows), "repos": rows}
+    return {
+        "generated_at": now.isoformat(timespec="minutes"),
+        "window_days": window,
+        "days": [(cutoff + timedelta(days=i + 1)).date().isoformat() for i in range(window)],
+        "partial": False,
+        "api_calls": STATE["calls"],
+        "rate_remaining": STATE["remaining"],
+        "groups": groups,
+    }
+
+
+def run_url() -> str | None:
+    e = os.environ
+    if e.get("GITHUB_RUN_ID") and e.get("GITHUB_REPOSITORY"):
+        return f"{e.get('GITHUB_SERVER_URL', 'https://github.com')}/{e['GITHUB_REPOSITORY']}/actions/runs/{e['GITHUB_RUN_ID']}"
+    return None
+
+
 def main() -> int:
+    """Sempre gera uma página. Se a coleta falhar, publica dados fictícios com o motivo da falha
+    e devolve 3, para o workflow publicar a página e ainda marcar o run como falho."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default=str(ROOT / "config.toml"))
     ap.add_argument("--out", default=str(ROOT / "site"))
+    ap.add_argument("--mock", action="store_true", help="gera só a página de teste com dados fictícios")
     args = ap.parse_args()
-    token = os.environ.get("GH_PAT") or os.environ.get("GITHUB_TOKEN")
-    if not token:
-        print("Defina GITHUB_TOKEN (ou GH_PAT).", file=sys.stderr)
-        return 2
     cfg = tomllib.loads(Path(args.config).read_text(encoding="utf-8"))
-    data = collect(cfg, token, datetime.now(timezone.utc))
+    now = datetime.now(timezone.utc)
+    status = {"ok": True, "attempted_at": now.isoformat(timespec="minutes"), "message": "", "run_url": run_url()}
+    data = None
+    if args.mock:
+        status.update(ok=False, message="Página de teste gerada com --mock; nenhuma coleta foi feita.")
+    else:
+        token = os.environ.get("GH_PAT") or os.environ.get("GITHUB_TOKEN")
+        try:
+            if not token:
+                raise SystemExit("ERRO: secret GH_PAT ausente. Crie um token classic sem escopos e salve como GH_PAT.")
+            data = collect(cfg, token, now)
+            if not sum(len(g["repos"]) for g in data["groups"].values()):
+                raise SystemExit("ERRO: nenhum repositório com estrelas na janela.")
+        except SystemExit as e:
+            if isinstance(e.code, int):
+                raise
+            status.update(ok=False, message=str(e.code).removeprefix("ERRO: "))
+            data = None
+        except Exception as e:  # rede, API fora do ar, resposta inesperada
+            status.update(ok=False, message=f"{type(e).__name__}: {str(e)[:500]}")
+            data = None
+    if data is None:
+        data = mock_data(cfg, now)
+        data["mock"] = True
+    else:
+        data["mock"] = False
+    data["status"] = status
     render(data, Path(args.out))
+    if not status["ok"]:
+        print(f"FALHA (página de teste publicada com dados fictícios): {status['message']}", file=sys.stderr)
+        return 0 if args.mock else 3
     total = sum(len(g["repos"]) for g in data["groups"].values())
-    if total == 0:
-        print("ERRO: nenhum repositório com estrelas na janela; página não publicada.", file=sys.stderr)
-        return 1
     print(f"ok: {total} linhas, {data['api_calls']} chamadas, rate restante {data['rate_remaining']}", file=sys.stderr)
     return 0
 
