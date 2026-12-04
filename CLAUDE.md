@@ -3,7 +3,7 @@
 Ranking diário de repositórios do GitHub por tópico, medido pelas estrelas ganhas numa janela (padrão 7 dias). Roda no GitHub Actions e publica em https://silvioraof-creator.github.io/topic-trending/
 
 ## Arquivos
-- `trending.py`: coleta. Faz busca GraphQL por tópico e conta os stargazers ordenados por `STARRED_AT DESC`, consultando 10 repositórios por chamada com aliases. Usa só a biblioteca padrão (Python 3.11+).
+- `trending.py`: coleta. Faz busca GraphQL por tópico e conta os stargazers em ordem `STARRED_AT ASC` lidos de trás para frente (`last`/`before`), consultando 10 repositórios por chamada com aliases. Usa só a biblioteca padrão (Python 3.11+).
 - `config.toml`: grupos de tópicos e parâmetros (janela, top_n, candidatos, limite de páginas).
 - `template.html`: página estática. O placeholder `/*__DATA__*/null` recebe o JSON, que é sempre renderizado via `textContent`.
 - `.github/workflows/trending.yml`: cron diário às 09:17 UTC, `workflow_dispatch` e push em `config.toml`, `trending.py` ou `template.html`. Deploy via `actions/deploy-pages`.
@@ -16,6 +16,7 @@ Ranking diário de repositórios do GitHub por tópico, medido pelas estrelas ga
 - Se o rate limit acabar no meio, entram só os repositórios com contagem completa (nunca números subcontados) e a página mostra "resultado parcial".
 - As actions estão nas majors com Node 24 (checkout v7, setup-python v7, configure-pages v6, upload-pages-artifact v5, deploy-pages v5), porque o Node 20 foi descontinuado nos runners.
 - Sessões do Claude Code na nuvem não alcançam a GraphQL do GitHub nem as rotas de Pages e secrets. Ali só dá para testar com a API simulada; a execução real precisa do Actions ou de uma máquina local.
+- Com `orderBy: STARRED_AT DESC` + `first`, o run de 2026-12-04 leu os 228 repositórios sem erro, mas não contou nenhuma estrela na janela. A explicação provável é que a API ignorou o DESC e devolveu as mais antigas primeiro. Por isso a leitura passou para ASC + `last`/`before`, que traz as mais recentes primeiro de qualquer jeito, e o log mostra um `diag` com `totalCount` e o intervalo de datas dos 5 primeiros repositórios. Páginas fora de ordem são reordenadas e contadas num AVISO.
 - Os baldes diários são períodos de 24h contados a partir do corte da janela; datas de calendário ficaram de fora.
 - As flags `novo`, `poucos forks` e `pico de 1 dia` são heurísticas e servem só de sinal para conferência manual.
 
@@ -27,3 +28,6 @@ Ranking diário de repositórios do GitHub por tópico, medido pelas estrelas ga
 - Histórico: gravar o `data.json` diário numa branch `data` (exige `contents: write`) e mostrar a tendência entre dias.
 - Feed RSS por grupo.
 - Teste local: `GITHUB_TOKEN=$(gh auth token) python trending.py --out site`.
+
+## Commits
+- Autor: `silvioraof-creator <silvioraof-creator@users.noreply.github.com>`. Não incluir `Co-Authored-By` nem `Claude-Session` do Claude: o dono pediu que o Claude não apareça em Contributors, e o histórico foi reescrito em 2026-12-04 para tirá-lo.

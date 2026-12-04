@@ -90,7 +90,10 @@ query($q: String!, $n: Int!) {
 }
 """
 
-STAR_FIELDS = "stargazers(first: 100%s, orderBy: {field: STARRED_AT, direction: DESC}) { edges { starredAt } pageInfo { hasNextPage endCursor } }"
+# Ordem ASC (a padrão da conexão) lida de trás para frente com last/before: as estrelas mais recentes
+# vêm primeiro mesmo se a API ignorar o orderBy. Com DESC + first, se a ordem fosse ignorada, a primeira
+# página traria as estrelas mais antigas e nenhuma cairia na janela.
+STAR_FIELDS = "stargazers(last: 100%s, orderBy: {field: STARRED_AT, direction: ASC}) { totalCount edges { starredAt } pageInfo { hasPreviousPage startCursor } }"
 
 
 def search(q: str, n: int, token: str) -> list[dict]:
@@ -100,7 +103,7 @@ def search(q: str, n: int, token: str) -> list[dict]:
 
 def _repo_block(alias: str, full: str, after: str | None) -> str:
     owner, name = full.split("/", 1)
-    cursor = f", after: {json.dumps(after)}" if after else ""
+    cursor = f", before: {json.dumps(after)}" if after else ""
     return f"{alias}: repository(owner: {json.dumps(owner)}, name: {json.dumps(name)}) {{ {STAR_FIELDS % cursor} }}"
 
 
@@ -115,6 +118,8 @@ def fetch_stars(repos: list[str], cutoff: datetime, max_pages: int, token: str, 
     pages = {r: 0 for r in repos}
     forbidden: dict[str, str] = {}  # repo -> mensagem (ex.: organização que bloqueia tokens fine-grained)
     readable = 0  # repositórios cuja primeira página de stargazers veio
+    unordered = 0  # páginas que vieram fora de ordem (reordenadas localmente)
+    diag = 0
     while pending:
         items = list(pending.items())[:batch]
         query = "query {\n" + "\n".join(_repo_block(f"r{i}", r, c) for i, (r, c) in enumerate(items)) + "\n}"
@@ -143,18 +148,28 @@ def fetch_stars(repos: list[str], cutoff: datetime, max_pages: int, token: str, 
                 continue
             if pages[repo] == 1:
                 readable += 1
+            times = [datetime.fromisoformat(e["starredAt"].replace("Z", "+00:00")) for e in conn["edges"]]
+            times.reverse()  # página em ordem ASC: inverte para começar pela estrela mais recente
+            if any(a < b for a, b in zip(times, times[1:])):
+                unordered += 1
+                times.sort(reverse=True)
+            if pages[repo] == 1 and diag < 5:
+                diag += 1
+                span = f"{times[0]:%Y-%m-%d %H:%M} .. {times[-1]:%Y-%m-%d %H:%M}" if times else "vazia"
+                print(f"  diag {repo}: total={conn.get('totalCount')} página={len(times)} recente..antiga={span}", file=sys.stderr)
             reached_cutoff = False
-            for e in conn["edges"]:
-                t = datetime.fromisoformat(e["starredAt"].replace("Z", "+00:00"))
+            for t in times:
                 if t < cutoff:
                     reached_cutoff = True
                     break
                 out[repo]["times"].append(t)
-            more = conn["pageInfo"]["hasNextPage"] and not reached_cutoff
+            more = conn["pageInfo"]["hasPreviousPage"] and not reached_cutoff
             if more and pages[repo] < max_pages:
-                pending[repo] = conn["pageInfo"]["endCursor"]
+                pending[repo] = conn["pageInfo"]["startCursor"]
             elif more:
                 out[repo]["capped"] = True
+    if unordered:
+        print(f"AVISO: {unordered} páginas de stargazers vieram fora de ordem e foram reordenadas", file=sys.stderr)
     if forbidden:
         print(f"AVISO: {len(forbidden)} de {len(repos)} repositórios negaram leitura de stargazers e ficam de fora:", file=sys.stderr)
         for r, m in list(forbidden.items())[:15]:
