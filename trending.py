@@ -63,6 +63,11 @@ def gql(query: str, variables: dict | None, token: str, retries: int = 4) -> dic
             msg = json.dumps(data["errors"], ensure_ascii=False)[:800]
             if not data.get("data"):
                 raise RuntimeError(msg)
+            if any(e.get("type") == "FORBIDDEN" and "stargazers" in (e.get("path") or []) for e in data["errors"]):
+                raise SystemExit(
+                    "ERRO: este token não pode ler stargazers de outros repositórios. O GITHUB_TOKEN "
+                    "automático do Actions tem esse bloqueio; crie um token pessoal e salve como secret GH_PAT."
+                )
             print(f"  aviso GraphQL: {msg}", file=sys.stderr)
         if STATE["remaining"] is not None and STATE["remaining"] < 30:
             raise RateLimited(f"rate limit quase esgotado ({STATE['remaining']})")

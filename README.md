@@ -16,7 +16,8 @@ Ranking diário de repositórios do GitHub **por assunto**, medido pelas **estre
 
 1. Crie um repositório (pode ser público ou privado; Pages em repositório privado exige plano pago) e envie estes arquivos para a branch `main`.
 2. **Settings → Pages → Build and deployment → Source: GitHub Actions**.
-3. **Actions → topic-trending → Run workflow**. Ao terminar, a URL aparece no job `deploy` (`https://<usuario>.github.io/<repo>/`).
+3. Crie o secret `GH_PAT` (seção abaixo).
+4. **Actions → topic-trending → Run workflow**. Ao terminar, a URL aparece no job `deploy` (`https://<usuario>.github.io/<repo>/`).
 
 Depois disso, ele roda sozinho todo dia às 06:17 (Brasília) e também a cada push que mude `config.toml`, `trending.py` ou `template.html`.
 
@@ -24,9 +25,14 @@ Depois disso, ele roda sozinho todo dia às 06:17 (Brasília) e também a cada p
 
 Edite `config.toml`. Cada grupo junta várias tags porque o mesmo assunto aparece com nomes diferentes (por exemplo `llm`, `large-language-models` e `generative-ai`). Para descobrir as tags que existem, abra `https://github.com/topics/<tag>` e veja os tópicos relacionados dos repositórios principais.
 
-## Limite de API
+## Token obrigatório (`GH_PAT`)
 
-O `GITHUB_TOKEN` automático do Actions tem uma cota de API menor que a de um token pessoal. Com a configuração padrão (4 grupos, até 60 candidatos cada), o consumo cabe nessa cota. Se você aumentar muito o número de grupos ou candidatos, crie um **fine-grained PAT** com acesso somente leitura a repositórios públicos e salve como secret `GH_PAT`. O script usa o PAT automaticamente quando ele existe. Se a cota acabar no meio da execução, a página é publicada com o aviso "resultado parcial".
+O `GITHUB_TOKEN` automático do Actions consegue fazer as buscas, mas o GitHub bloqueia esse token na leitura de stargazers de outros repositórios, tanto pela GraphQL quanto pela REST ("Resource not accessible by integration"). Por isso o projeto precisa de um token pessoal:
+
+1. **Settings (do perfil) → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**, com **Repository access: Public repositories (read-only)**. Se a GraphQL recusar o fine-grained, use um token **classic** sem nenhum escopo marcado.
+2. No repositório: **Settings → Secrets and variables → Actions → New repository secret**, nome `GH_PAT`.
+
+Com o PAT, a cota é de 5.000 pontos/hora, muito acima do consumo padrão. Se a cota acabar no meio da execução, a página é publicada com o aviso "resultado parcial".
 
 ## Limitações conhecidas
 
