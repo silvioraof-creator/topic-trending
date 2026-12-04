@@ -30,10 +30,6 @@ class RateLimited(Exception):
     pass
 
 
-class StarsForbidden(Exception):
-    """O GITHUB_TOKEN do Actions não lê stargazers de terceiros via GraphQL."""
-
-
 STATE = {"remaining": None, "calls": 0}
 
 
@@ -67,8 +63,6 @@ def gql(query: str, variables: dict | None, token: str, retries: int = 4) -> dic
             msg = json.dumps(data["errors"], ensure_ascii=False)[:800]
             if not data.get("data"):
                 raise RuntimeError(msg)
-            if any(e.get("type") == "FORBIDDEN" and "stargazers" in (e.get("path") or []) for e in data["errors"]):
-                raise StarsForbidden(msg[:200])
             print(f"  aviso GraphQL: {msg}", file=sys.stderr)
         if STATE["remaining"] is not None and STATE["remaining"] < 30:
             raise RateLimited(f"rate limit quase esgotado ({STATE['remaining']})")
@@ -137,71 +131,6 @@ def fetch_stars(repos: list[str], cutoff: datetime, max_pages: int, token: str, 
     return out
 
 
-REST_MAX_PAGE = 400  # a API REST não pagina stargazers além de 40.000
-
-
-def rest_get(path: str, token: str, retries: int = 4):
-    url = "https://api.github.com" + path
-    for attempt in range(retries):
-        req = urllib.request.Request(url, headers={
-            "Authorization": f"Bearer {token}",
-            "Accept": "application/vnd.github.star+json",
-            "X-GitHub-Api-Version": "2022-11-28",
-            "User-Agent": "topic-trending",
-        })
-        try:
-            with urllib.request.urlopen(req, timeout=60) as r:
-                rem = r.headers.get("x-ratelimit-remaining")
-                if rem is not None:
-                    STATE["remaining"] = int(rem)
-                STATE["calls"] += 1
-                if STATE["remaining"] is not None and STATE["remaining"] < 30:
-                    raise RateLimited(f"rate limit REST quase esgotado ({STATE['remaining']})")
-                return json.load(r)
-        except urllib.error.HTTPError as e:
-            if e.code in (404, 422):
-                return None
-            if e.code in (403, 429, 502, 503, 504) and attempt < retries - 1:
-                wait = int(e.headers.get("retry-after") or 15 * (attempt + 1))
-                print(f"  REST HTTP {e.code}, aguardando {wait}s", file=sys.stderr)
-                time.sleep(wait)
-                continue
-            raise
-    raise RuntimeError("REST falhou após várias tentativas")
-
-
-def fetch_stars_rest(repos: list[str], totals: dict[str, int], cutoff: datetime, max_pages: int, token: str, out: dict) -> dict[str, dict]:
-    """Caminho alternativo: REST pagina em ordem crescente, então lê da última página para trás.
-    Preenche `out` aos poucos para manter o que já foi medido se a cota acabar."""
-    for n, repo in enumerate(repos, 1):
-        total = totals[repo]
-        last = max(1, -(-total // 100))
-        res = {"times": [], "capped": False, "unavailable": last > REST_MAX_PAGE}
-        out[repo] = res
-        if res["unavailable"]:
-            continue
-        page, used = last, 0
-        while page >= 1 and used < max_pages:
-            items = rest_get(f"/repos/{repo}/stargazers?per_page=100&page={page}", token) or []
-            used += 1
-            stop = False
-            for it in reversed(items):
-                t = datetime.fromisoformat(it["starred_at"].replace("Z", "+00:00"))
-                if t < cutoff:
-                    stop = True
-                    break
-                res["times"].append(t)
-            if stop:
-                break
-            page -= 1
-        else:
-            if page >= 1:
-                res["capped"] = True
-        if n % 25 == 0:
-            print(f"  REST: {n}/{len(repos)} repositórios", file=sys.stderr)
-    return out
-
-
 # ---------------------------------------------------------------- lógica
 def collect(cfg: dict, token: str, now: datetime) -> dict:
     window = cfg["window_days"]
@@ -231,18 +160,13 @@ def collect(cfg: dict, token: str, now: datetime) -> dict:
 
     all_repos = sorted({r for m in group_members.values() for r in m})
     print(f"medindo estrelas de {len(all_repos)} repositórios", file=sys.stderr)
-    partial, method, stars = False, "graphql", {}
+    partial = False
     try:
-        try:
-            stars = fetch_stars(all_repos, cutoff, cfg["max_pages_per_repo"], token)
-        except StarsForbidden:
-            print("GraphQL sem permissão para stargazers com este token; usando a API REST", file=sys.stderr)
-            method = "rest"
-            totals = {r: repo_meta[r]["stargazerCount"] for r in all_repos}
-            fetch_stars_rest(all_repos, totals, cutoff, cfg["max_pages_per_repo"], token, stars)
+        stars = fetch_stars(all_repos, cutoff, cfg["max_pages_per_repo"], token)
     except RateLimited as e:
         print(f"AVISO: {e}; publicando resultado parcial", file=sys.stderr)
         partial = True
+        stars = {}
 
     # baldes de 24h contados a partir do corte; o rótulo é a data de fim de cada período
     days = [(cutoff + timedelta(days=i + 1)).date() for i in range(window)]
@@ -297,8 +221,6 @@ def collect(cfg: dict, token: str, now: datetime) -> dict:
         "window_days": window,
         "days": [d.isoformat() for d in days],
         "partial": partial,
-        "method": method,
-        "unavailable": sorted(r for r, v in stars.items() if v.get("unavailable")),
         "api_calls": STATE["calls"],
         "rate_remaining": STATE["remaining"],
         "groups": groups_out,
