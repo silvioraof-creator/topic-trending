@@ -74,6 +74,39 @@ def gql(query: str, variables: dict | None, token: str, retries: int = 4) -> dic
     raise RuntimeError("GraphQL falhou após várias tentativas")
 
 
+def probe_token(token: str, sample: str) -> str:
+    """Resumo para diagnosticar um token que não enxerga stargazers. Nunca inclui o valor do token."""
+    kind = ("classic" if token.startswith("ghp_") else "fine-grained" if token.startswith("github_pat_")
+            else "GITHUB_TOKEN/app" if token.startswith(("ghs_", "ghu_")) else "desconhecido")
+    parts = [f"tipo do token={kind}"]
+    for repo in ("torvalds/linux", sample):
+        try:
+            req = urllib.request.Request(
+                f"https://api.github.com/repos/{repo}/stargazers?per_page=3",
+                headers={"Authorization": f"bearer {token}", "Accept": "application/vnd.github.star+json",
+                         "User-Agent": "topic-trending"})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                items = json.load(r)
+                scopes = r.headers.get("x-oauth-scopes")
+            parts.append(f"REST {repo}: {len(items)} itens" + (f", último em {items[-1].get('starred_at')}" if items else ""))
+            if scopes is not None:
+                parts.append(f"escopos={scopes or 'nenhum'}")
+        except urllib.error.HTTPError as e:
+            parts.append(f"REST {repo}: HTTP {e.code} {e.read()[:150].decode(errors='replace')}")
+        except Exception as e:
+            parts.append(f"REST {repo}: {type(e).__name__}")
+    try:
+        d = gql('{ viewer { login } repository(owner: "torvalds", name: "linux") { stargazerCount '
+                'stargazers(last: 1) { totalCount } } }', None, token)
+        r = d.get("repository") or {}
+        parts.append(f"GraphQL torvalds/linux: stargazerCount={r.get('stargazerCount')}, "
+                     f"stargazers.totalCount={(r.get('stargazers') or {}).get('totalCount')}, "
+                     f"viewer={'ok' if (d.get('viewer') or {}).get('login') else 'sem login'}")
+    except Exception as e:
+        parts.append(f"GraphQL: {type(e).__name__}: {str(e)[:150]}")
+    return "; ".join(parts)
+
+
 SEARCH_Q = """
 query($q: String!, $n: Int!) {
   search(query: $q, type: REPOSITORY, first: $n) {
@@ -174,8 +207,7 @@ def fetch_stars(repos: list[str], cutoff: datetime, max_pages: int, token: str, 
     if readable and empty == readable:
         raise SystemExit(
             f"ERRO: o token leu {readable} repositórios, mas todos vieram com 0 stargazers, embora tenham "
-            "estrelas. O token passa pela permissão e não enxerga os dados; isso aconteceu com um fine-grained "
-            "com 'Starring'. Use no secret GH_PAT um token classic sem escopos."
+            f"estrelas. Diagnóstico: {probe_token(token, repos[0])}"
         )
     if unordered:
         print(f"AVISO: {unordered} páginas de stargazers vieram fora de ordem e foram reordenadas", file=sys.stderr)
