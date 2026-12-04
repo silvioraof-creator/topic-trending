@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Topic Trending</title>
+<style>
+:root{--bg:#fff;--fg:#1f2328;--mut:#656d76;--bd:#d0d7de;--acc:#0969da;--bar:#2da44e;--warn:#9a6700;--chip:#f6f8fa}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--mut:#8d96a0;--bd:#30363d;--acc:#4493f8;--bar:#3fb950;--warn:#d29922;--chip:#161b22}}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;background:var(--bg);color:var(--fg)}
+header{padding:20px 16px 8px;max-width:1100px;margin:auto}h1{margin:0 0 4px;font-size:22px}.meta{color:var(--mut);font-size:13px}
+nav{display:flex;gap:6px;flex-wrap:wrap;padding:8px 16px;max-width:1100px;margin:auto;position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--bd);z-index:1}
+nav button{border:1px solid var(--bd);background:var(--chip);color:var(--fg);padding:6px 12px;border-radius:999px;cursor:pointer;font:inherit}
+nav button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+main{max-width:1100px;margin:auto;padding:8px 16px 40px}.tags{color:var(--mut);font-size:12px;margin:8px 0}
+.row{display:grid;grid-template-columns:36px 1fr 110px 90px;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--bd)}
+.rk{color:var(--mut);font-variant-numeric:tabular-nums;text-align:right}.nm a{color:var(--acc);font-weight:600;text-decoration:none;word-break:break-all}
+.ds{color:var(--mut);margin:2px 0}.sm{font-size:12px;color:var(--mut)}.fl{display:inline-block;font-size:11px;padding:0 6px;border:1px solid var(--warn);color:var(--warn);border-radius:999px;margin-left:4px}
+.gn{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}.gn small{display:block;font-weight:400;color:var(--mut)}
+svg{display:block}.empty{color:var(--mut);padding:24px 0}.warn{color:var(--warn)}
+@media (max-width:640px){.row{grid-template-columns:28px 1fr 70px}.sp{display:none}}
+</style>
+</head>
+<body>
+<header><h1>Topic Trending</h1><div class="meta" id="meta"></div></header>
+<nav id="tabs"></nav>
+<main id="list"></main>
+<script>
+const DATA = /*__DATA__*/null;
+const fmt = n => n >= 1000 ? (n/1000).toFixed(n >= 10000 ? 0 : 1) + 'k' : String(n);
+const el = (t, cls, txt) => { const e = document.createElement(t); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+
+function spark(daily, days){
+  const w = 100, h = 28, max = Math.max(1, ...daily), bw = w / daily.length;
+  const ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg');
+  s.setAttribute('viewBox', `0 0 ${w} ${h}`); s.setAttribute('width', w); s.setAttribute('height', h);
+  daily.forEach((v, i) => { const r = document.createElementNS(ns, 'rect'), bh = Math.max(1, v / max * (h - 2));
+    r.setAttribute('x', i*bw + 1); r.setAttribute('y', h - bh); r.setAttribute('width', bw - 2); r.setAttribute('height', bh);
+    r.setAttribute('fill', 'var(--bar)'); const t = document.createElementNS(ns, 'title'); t.textContent = `${days[i]}: +${v}`; r.appendChild(t); s.appendChild(r); });
+  return s;
+}
+
+function show(gid){
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.g === gid));
+  const g = DATA.groups[gid], L = document.getElementById('list'); L.replaceChildren();
+  L.appendChild(el('div', 'tags', `Tópicos: ${g.topics.join(', ')} · ${g.candidates} candidatos avaliados`));
+  if (!g.repos.length) { L.appendChild(el('div', 'empty', 'Nenhum repositório ganhou estrelas na janela.')); return; }
+  g.repos.forEach((r, i) => {
+    const row = el('div', 'row'); row.appendChild(el('div', 'rk', i + 1));
+    const c = el('div', 'nm'), a = el('a', null, r.repo); a.href = r.url; a.target = '_blank'; a.rel = 'noopener'; c.appendChild(a);
+    r.flags.forEach(f => c.appendChild(el('span', 'fl', f)));
+    if (r.description) c.appendChild(el('div', 'ds', r.description));
+    c.appendChild(el('div', 'sm', [r.language, `★ ${fmt(r.stars)}`, `forks ${fmt(r.forks)}`, `issues ${fmt(r.issues)}`, `criado ${r.created}`].filter(Boolean).join(' · ')));
+    row.appendChild(c);
+    const sp = el('div', 'sp'); sp.appendChild(spark(r.daily, DATA.days)); row.appendChild(sp);
+    const gn = el('div', 'gn', `+${fmt(r.gained)}${r.capped ? '+' : ''}`); gn.appendChild(el('small', null, `${r.growth_pct}% na janela`)); row.appendChild(gn);
+    L.appendChild(row);
+  });
+  history.replaceState(null, '', '#' + gid);
+}
+
+(function(){
+  const m = document.getElementById('meta');
+  m.textContent = `Estrelas ganhas nos últimos ${DATA.window_days} dias · atualizado em ${new Date(DATA.generated_at).toLocaleString('pt-BR')} · dados em data.json`;
+  if (DATA.partial) m.appendChild(el('span', 'warn', ' · resultado parcial (limite da API)'));
+  const T = document.getElementById('tabs');
+  Object.entries(DATA.groups).forEach(([gid, g]) => { const b = el('button', null, g.label); b.dataset.g = gid; b.onclick = () => show(gid); T.appendChild(b); });
+  const first = Object.keys(DATA.groups)[0], h = location.hash.slice(1);
+  show(DATA.groups[h] ? h : first);
+})();
+</script>
+</body>
+</html>
