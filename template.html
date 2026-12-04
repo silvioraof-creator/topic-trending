@@ -63,6 +63,7 @@ function show(gid){
   const m = document.getElementById('meta');
   m.textContent = `Estrelas ganhas nos últimos ${DATA.window_days} dias · atualizado em ${new Date(DATA.generated_at).toLocaleString('pt-BR')} · dados em data.json`;
   if (DATA.partial) m.appendChild(el('span', 'warn', ' · resultado parcial (limite da API)'));
+  if (DATA.unavailable && DATA.unavailable.length) m.appendChild(el('div', 'sm', `Sem medição (mais de 40 mil estrelas, limite da API REST; use GH_PAT para incluir): ${DATA.unavailable.join(', ')}`));
   const T = document.getElementById('tabs');
   Object.entries(DATA.groups).forEach(([gid, g]) => { const b = el('button', null, g.label); b.dataset.g = gid; b.onclick = () => show(gid); T.appendChild(b); });
   const first = Object.keys(DATA.groups)[0], h = location.hash.slice(1);
