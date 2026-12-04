@@ -21,7 +21,7 @@ Ranking diário de repositórios do GitHub por tópico, medido pelas estrelas ga
 
 ## Status (2026-12-04)
 - O código está na `main`. As quatro primeiras execuções falharam por falta do `GH_PAT` (o log mostra `GH_PAT:` vazio), sem bug no código. Robustez e workflow revisados no branch `bot/zen-mccarthy-m7rbb5`.
-- Pages ativado e secret `GH_PAT` criado pelo dono em 2026-12-04.
+- Pages ativado e secret `GH_PAT` criado pelo dono em 2026-12-04. O primeiro token, fine-grained só com "Public repositories", recebeu FORBIDDEN em todos os 228 repositórios ("Resource not accessible by personal access token"). A causa provável é a falta da permissão de conta Starring. Recomendado: token classic sem escopos, ou fine-grained com "Starring: Read-only".
 
 ## Próximos passos possíveis
 - Histórico: gravar o `data.json` diário numa branch `data` (exige `contents: write`) e mostrar a tendência entre dias.

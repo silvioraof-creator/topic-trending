@@ -162,7 +162,8 @@ def fetch_stars(repos: list[str], cutoff: datetime, max_pages: int, token: str, 
         if readable == 0:
             raise SystemExit(
                 "ERRO: o token não leu stargazers de nenhum repositório. O GITHUB_TOKEN do Actions tem esse "
-                "bloqueio; use um token pessoal no secret GH_PAT (fine-grained com 'Public repositories' ou classic sem escopos). "
+                "bloqueio. No secret GH_PAT use um token classic sem escopos ou um fine-grained com "
+                "'Public repositories' e a permissão de conta 'Starring: Read-only'. "
                 f"Mensagem da API: {next(iter(forbidden.values()))}"
             )
     return out, False

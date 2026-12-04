@@ -32,7 +32,7 @@ jobs:
           GH_PAT: ${{ secrets.GH_PAT }}
         run: |
           if [ -z "$GH_PAT" ]; then
-            echo "::error title=Secret GH_PAT ausente::O GITHUB_TOKEN do Actions não lê stargazers de outros repositórios. Crie um token pessoal (fine-grained, só leitura de repositórios públicos) e salve em Settings > Secrets and variables > Actions com o nome GH_PAT."
+            echo "::error title=Secret GH_PAT ausente::O GITHUB_TOKEN do Actions não lê stargazers de outros repositórios. Crie um token pessoal (classic sem escopos, ou fine-grained com Public repositories + Starring: Read-only) e salve em Settings > Secrets and variables > Actions com o nome GH_PAT."
             exit 1
           fi
       - name: Gerar ranking
