@@ -1,0 +1,27 @@
+# Configuração do Topic Trending
+# Cada grupo junta várias tags de tópico, porque mantenedores marcam o mesmo assunto
+# com nomes diferentes (llm, large-language-models, generative-ai...).
+
+window_days = 7             # janela usada para medir estrelas ganhas
+top_n = 25                  # repositórios exibidos por grupo
+candidates_per_query = 30   # resultados de cada busca (máx. 100)
+max_candidates_per_group = 60
+min_stars = 20              # piso de estrelas para entrar como candidato
+created_within_days = 120   # busca extra por projetos novos
+max_pages_per_repo = 20     # 20 x 100 = até 2000 estrelas contadas por repo na janela
+
+[groups.ia-generativa]
+label = "IA generativa / LLM"
+topics = ["llm", "large-language-models", "generative-ai"]
+
+[groups.agentes]
+label = "Agentes de IA / MCP"
+topics = ["ai-agents", "agents", "mcp", "model-context-protocol"]
+
+[groups.ciberseguranca]
+label = "Cibersegurança"
+topics = ["cybersecurity", "security-tools", "pentesting", "threat-intelligence"]
+
+[groups.espaco]
+label = "Espaço / CubeSat"
+topics = ["cubesat", "satellite", "aerospace", "space", "sdr"]
