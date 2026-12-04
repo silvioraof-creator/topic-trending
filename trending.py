@@ -59,8 +59,11 @@ def gql(query: str, variables: dict | None, token: str, retries: int = 4) -> dic
                 continue
             raise
         STATE["calls"] += 1
-        if data.get("errors") and not data.get("data"):
-            raise RuntimeError(json.dumps(data["errors"])[:500])
+        if data.get("errors"):
+            msg = json.dumps(data["errors"], ensure_ascii=False)[:800]
+            if not data.get("data"):
+                raise RuntimeError(msg)
+            print(f"  aviso GraphQL: {msg}", file=sys.stderr)
         if STATE["remaining"] is not None and STATE["remaining"] < 30:
             raise RateLimited(f"rate limit quase esgotado ({STATE['remaining']})")
         return data["data"]
@@ -247,6 +250,9 @@ def main() -> int:
     data = collect(cfg, token, datetime.now(timezone.utc))
     render(data, Path(args.out))
     total = sum(len(g["repos"]) for g in data["groups"].values())
+    if total == 0:
+        print("ERRO: nenhum repositório com estrelas na janela; página não publicada.", file=sys.stderr)
+        return 1
     print(f"ok: {total} linhas, {data['api_calls']} chamadas, rate restante {data['rate_remaining']}", file=sys.stderr)
     return 0
 
