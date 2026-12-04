@@ -90,7 +90,10 @@ query($q: String!, $n: Int!) {
 }
 """
 
-STAR_FIELDS = "stargazers(first: 100%s, orderBy: {field: STARRED_AT, direction: DESC}) { edges { starredAt } pageInfo { hasNextPage endCursor } }"
+# Ordem ASC (a padrão da conexão) lida de trás para frente com last/before: as estrelas mais recentes
+# vêm primeiro mesmo se a API ignorar o orderBy. Com DESC + first, se a ordem fosse ignorada, a primeira
+# página traria as estrelas mais antigas e nenhuma cairia na janela.
+STAR_FIELDS = "stargazers(last: 100%s, orderBy: {field: STARRED_AT, direction: ASC}) { totalCount edges { starredAt } pageInfo { hasPreviousPage startCursor } }"
 
 
 def search(q: str, n: int, token: str) -> list[dict]:
@@ -100,7 +103,7 @@ def search(q: str, n: int, token: str) -> list[dict]:
 
 def _repo_block(alias: str, full: str, after: str | None) -> str:
     owner, name = full.split("/", 1)
-    cursor = f", after: {json.dumps(after)}" if after else ""
+    cursor = f", before: {json.dumps(after)}" if after else ""
     return f"{alias}: repository(owner: {json.dumps(owner)}, name: {json.dumps(name)}) {{ {STAR_FIELDS % cursor} }}"
 
 
@@ -115,6 +118,9 @@ def fetch_stars(repos: list[str], cutoff: datetime, max_pages: int, token: str, 
     pages = {r: 0 for r in repos}
     forbidden: dict[str, str] = {}  # repo -> mensagem (ex.: organização que bloqueia tokens fine-grained)
     readable = 0  # repositórios cuja primeira página de stargazers veio
+    unordered = 0  # páginas que vieram fora de ordem (reordenadas localmente)
+    empty = 0  # repositórios lidos com totalCount 0 (todos os candidatos têm >= min_stars)
+    diag = 0
     while pending:
         items = list(pending.items())[:batch]
         query = "query {\n" + "\n".join(_repo_block(f"r{i}", r, c) for i, (r, c) in enumerate(items)) + "\n}"
@@ -143,18 +149,36 @@ def fetch_stars(repos: list[str], cutoff: datetime, max_pages: int, token: str, 
                 continue
             if pages[repo] == 1:
                 readable += 1
+                if not conn.get("totalCount"):
+                    empty += 1
+            times = [datetime.fromisoformat(e["starredAt"].replace("Z", "+00:00")) for e in conn["edges"]]
+            times.reverse()  # página em ordem ASC: inverte para começar pela estrela mais recente
+            if any(a < b for a, b in zip(times, times[1:])):
+                unordered += 1
+                times.sort(reverse=True)
+            if pages[repo] == 1 and diag < 5:
+                diag += 1
+                span = f"{times[0]:%Y-%m-%d %H:%M} .. {times[-1]:%Y-%m-%d %H:%M}" if times else "vazia"
+                print(f"  diag {repo}: total={conn.get('totalCount')} página={len(times)} recente..antiga={span}", file=sys.stderr)
             reached_cutoff = False
-            for e in conn["edges"]:
-                t = datetime.fromisoformat(e["starredAt"].replace("Z", "+00:00"))
+            for t in times:
                 if t < cutoff:
                     reached_cutoff = True
                     break
                 out[repo]["times"].append(t)
-            more = conn["pageInfo"]["hasNextPage"] and not reached_cutoff
+            more = conn["pageInfo"]["hasPreviousPage"] and not reached_cutoff
             if more and pages[repo] < max_pages:
-                pending[repo] = conn["pageInfo"]["endCursor"]
+                pending[repo] = conn["pageInfo"]["startCursor"]
             elif more:
                 out[repo]["capped"] = True
+    if readable and empty == readable:
+        raise SystemExit(
+            f"ERRO: o token leu {readable} repositórios, mas todos vieram com 0 stargazers, embora tenham "
+            "estrelas. O token passa pela permissão e não enxerga os dados; isso aconteceu com um fine-grained "
+            "com 'Starring'. Use no secret GH_PAT um token classic sem escopos."
+        )
+    if unordered:
+        print(f"AVISO: {unordered} páginas de stargazers vieram fora de ordem e foram reordenadas", file=sys.stderr)
     if forbidden:
         print(f"AVISO: {len(forbidden)} de {len(repos)} repositórios negaram leitura de stargazers e ficam de fora:", file=sys.stderr)
         for r, m in list(forbidden.items())[:15]:
@@ -162,7 +186,8 @@ def fetch_stars(repos: list[str], cutoff: datetime, max_pages: int, token: str, 
         if readable == 0:
             raise SystemExit(
                 "ERRO: o token não leu stargazers de nenhum repositório. O GITHUB_TOKEN do Actions tem esse "
-                "bloqueio; use um token pessoal no secret GH_PAT (fine-grained com 'Public repositories' ou classic sem escopos). "
+                "bloqueio. No secret GH_PAT use um token classic sem escopos ou um fine-grained com "
+                "'Public repositories' e a permissão de conta 'Starring: Read-only'. "
                 f"Mensagem da API: {next(iter(forbidden.values()))}"
             )
     return out, False
@@ -268,22 +293,99 @@ def render(data: dict, out: Path) -> None:
     (out / "index.html").write_text(tpl.replace("/*__DATA__*/null", safe), encoding="utf-8")
 
 
+def mock_data(cfg: dict, now: datetime) -> dict:
+    """Dados fictícios para a página de teste. Nomes 'exemplo/...' e sem links: nada aqui é real."""
+    import random
+
+    rnd = random.Random(now.date().isoformat())
+    window = cfg["window_days"]
+    cutoff = now - timedelta(days=window)
+    langs = ["Python", "TypeScript", "Rust", "Go", "C++", ""]
+    groups = {}
+    for gid, g in cfg["groups"].items():
+        rows = []
+        for i in range(8):
+            daily = [rnd.randint(0, 60) for _ in range(window)]
+            gained = sum(daily)
+            stars = gained + rnd.randint(50, 20000)
+            topic = g["topics"][i % len(g["topics"])]
+            rows.append({
+                "repo": f"exemplo/{topic}-demo-{i + 1}",
+                "url": None,
+                "description": "Repositório fictício, gerado só para testar a página.",
+                "language": rnd.choice(langs),
+                "topics": [topic],
+                "stars": stars,
+                "forks": rnd.randint(0, stars // 5),
+                "issues": rnd.randint(0, 300),
+                "created": (now - timedelta(days=rnd.randint(3, 900))).date().isoformat(),
+                "gained": gained,
+                "capped": False,
+                "growth_pct": round(100 * gained / max(stars - gained, 1), 1),
+                "daily": daily,
+                "flags": ["exemplo"],
+            })
+        rows.sort(key=lambda x: -x["gained"])
+        groups[gid] = {"label": g["label"], "topics": g["topics"], "candidates": len(rows), "repos": rows}
+    return {
+        "generated_at": now.isoformat(timespec="minutes"),
+        "window_days": window,
+        "days": [(cutoff + timedelta(days=i + 1)).date().isoformat() for i in range(window)],
+        "partial": False,
+        "api_calls": STATE["calls"],
+        "rate_remaining": STATE["remaining"],
+        "groups": groups,
+    }
+
+
+def run_url() -> str | None:
+    e = os.environ
+    if e.get("GITHUB_RUN_ID") and e.get("GITHUB_REPOSITORY"):
+        return f"{e.get('GITHUB_SERVER_URL', 'https://github.com')}/{e['GITHUB_REPOSITORY']}/actions/runs/{e['GITHUB_RUN_ID']}"
+    return None
+
+
 def main() -> int:
+    """Sempre gera uma página. Se a coleta falhar, publica dados fictícios com o motivo da falha
+    e devolve 3, para o workflow publicar a página e ainda marcar o run como falho."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default=str(ROOT / "config.toml"))
     ap.add_argument("--out", default=str(ROOT / "site"))
+    ap.add_argument("--mock", action="store_true", help="gera só a página de teste com dados fictícios")
     args = ap.parse_args()
-    token = os.environ.get("GH_PAT") or os.environ.get("GITHUB_TOKEN")
-    if not token:
-        print("Defina GITHUB_TOKEN (ou GH_PAT).", file=sys.stderr)
-        return 2
     cfg = tomllib.loads(Path(args.config).read_text(encoding="utf-8"))
-    data = collect(cfg, token, datetime.now(timezone.utc))
+    now = datetime.now(timezone.utc)
+    status = {"ok": True, "attempted_at": now.isoformat(timespec="minutes"), "message": "", "run_url": run_url()}
+    data = None
+    if args.mock:
+        status.update(ok=False, message="Página de teste gerada com --mock; nenhuma coleta foi feita.")
+    else:
+        token = os.environ.get("GH_PAT") or os.environ.get("GITHUB_TOKEN")
+        try:
+            if not token:
+                raise SystemExit("ERRO: secret GH_PAT ausente. Crie um token classic sem escopos e salve como GH_PAT.")
+            data = collect(cfg, token, now)
+            if not sum(len(g["repos"]) for g in data["groups"].values()):
+                raise SystemExit("ERRO: nenhum repositório com estrelas na janela.")
+        except SystemExit as e:
+            if isinstance(e.code, int):
+                raise
+            status.update(ok=False, message=str(e.code).removeprefix("ERRO: "))
+            data = None
+        except Exception as e:  # rede, API fora do ar, resposta inesperada
+            status.update(ok=False, message=f"{type(e).__name__}: {str(e)[:500]}")
+            data = None
+    if data is None:
+        data = mock_data(cfg, now)
+        data["mock"] = True
+    else:
+        data["mock"] = False
+    data["status"] = status
     render(data, Path(args.out))
+    if not status["ok"]:
+        print(f"FALHA (página de teste publicada com dados fictícios): {status['message']}", file=sys.stderr)
+        return 0 if args.mock else 3
     total = sum(len(g["repos"]) for g in data["groups"].values())
-    if total == 0:
-        print("ERRO: nenhum repositório com estrelas na janela; página não publicada.", file=sys.stderr)
-        return 1
     print(f"ok: {total} linhas, {data['api_calls']} chamadas, rate restante {data['rate_remaining']}", file=sys.stderr)
     return 0
 

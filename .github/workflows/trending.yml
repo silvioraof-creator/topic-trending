@@ -20,6 +20,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      failed: ${{ steps.gerar.outputs.failed }}
     steps:
       - uses: actions/checkout@v7
       - name: Conferir Pages
@@ -27,18 +29,17 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - name: Conferir secret GH_PAT
-        env:
-          GH_PAT: ${{ secrets.GH_PAT }}
-        run: |
-          if [ -z "$GH_PAT" ]; then
-            echo "::error title=Secret GH_PAT ausente::O GITHUB_TOKEN do Actions não lê stargazers de outros repositórios. Crie um token pessoal (fine-grained, só leitura de repositórios públicos) e salve em Settings > Secrets and variables > Actions com o nome GH_PAT."
-            exit 1
-          fi
       - name: Gerar ranking
+        id: gerar
         env:
           GH_PAT: ${{ secrets.GH_PAT }}   # obrigatório: o GITHUB_TOKEN recebe FORBIDDEN em stargazers
-        run: python trending.py --out site
+        # Se a coleta falhar, o script publica uma página com dados fictícios e o motivo da falha (código 3)
+        run: |
+          set +e
+          python trending.py --out site
+          rc=$?
+          if [ "$rc" = 3 ]; then echo "failed=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          exit $rc
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site
@@ -52,3 +53,13 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
+
+  # A página com o aviso já foi publicada; este job deixa o run vermelho para a falha aparecer no Actions.
+  status:
+    needs: [build, deploy]
+    if: needs.build.outputs.failed == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "::error title=Coleta falhou::A página publicada mostra dados fictícios e o motivo. Veja o passo 'Gerar ranking' do job build."
+          exit 1
