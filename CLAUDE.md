@@ -3,28 +3,26 @@
 Ranking diário de repositórios do GitHub por tópico, medido pelas estrelas ganhas numa janela (padrão 7 dias). Roda no GitHub Actions e publica em https://silvioraof-creator.github.io/topic-trending/
 
 ## Arquivos
-- `trending.py`: coleta. Faz busca GraphQL por tópico e conta os stargazers em ordem `STARRED_AT ASC` lidos de trás para frente (`last`/`before`), consultando 10 repositórios por chamada com aliases. Usa só a biblioteca padrão (Python 3.11+).
-- `config.toml`: grupos de tópicos e parâmetros (janela, top_n, candidatos, limite de páginas).
+- `trending.py`: coleta. Busca candidatos por tópico na GraphQL e conta as estrelas por dia em `GET /repos/{r}/stargazers/history` (REST, 6 em paralelo). Usa só a biblioteca padrão (Python 3.11+).
+- `config.toml`: grupos de tópicos e parâmetros (janela, top_n, candidatos, `history_weeks`).
 - `template.html`: página estática. O placeholder `/*__DATA__*/null` recebe o JSON, que é sempre renderizado via `textContent`. Os campos `status` (ok, message, attempted_at, run_url) e `mock` controlam os avisos no topo.
 - `.github/workflows/trending.yml`: cron diário às 09:17 UTC, `workflow_dispatch` e push em `config.toml`, `trending.py` ou `template.html`. Deploy via `actions/deploy-pages`.
 
 ## Decisões e descobertas
-- O `GITHUB_TOKEN` do Actions faz as buscas, mas recebe FORBIDDEN ("Resource not accessible by integration") ao ler stargazers de terceiros, tanto na GraphQL quanto na REST. Por isso o secret `GH_PAT` é obrigatório. Um caminho de fallback via REST foi tentado e removido (commit 760236c).
-- Se a coleta falhar (sem token, FORBIDDEN em tudo, stargazers vazios, resultado vazio, erro de rede ou da API), o script publica uma página de teste com **dados fictícios** (repositórios `exemplo/...`, sem links), com a faixa "DADOS NÃO REAIS" e um aviso vermelho com o motivo da falha e o link do run. Ele sai com código 3; o workflow publica a página e depois o job `status` deixa o run vermelho. Decisão do dono em 2026-12-04, que substitui a regra anterior de não publicar nada em caso de falha.
+- **Desde julho de 2026, o GitHub restringe a lista de stargazers a admins e colaboradores**, tanto na REST quanto na conexão `stargazers` da GraphQL. A causa citada foi scraping para spam e phishing. Confirmado no run 47430735287 com token classic: `stargazerCount=257451` e `stargazers.totalCount=0` no torvalds/linux, e HTTP 404 na REST `/stargazers`. Isso explica todas as falhas de 2026-12-04, inclusive as atribuídas a token. Fontes: changelog do GitHub de 2026-06-30 ("Upcoming access restrictions to public API endpoints and UI views"), community discussion #201209 e emanuelef/daily-stars-explorer#363.
+- **Substituto: `GET /repos/{owner}/{repo}/stargazers/history`** (changelog de 2026-09-04). Resposta: `[{"week": <domingo 00:00 UTC em segundos Unix>, "total": N, "days": [7 contagens, de domingo a sábado]}]`, até cerca de 30 semanas por página. Exige só `metadata=read`, então o `GITHUB_TOKEN` também serve; o `GH_PAT` é preferido pelo limite maior. Não se sabe se a primeira página traz as semanas mais antigas ou as mais recentes, então o código segue o `Link rel="last"` quando ela não chega à janela. Estrela removida some da série; os totais podem diferir em uma ou duas estrelas do `stargazerCount`.
+- A janela usa dias de calendário UTC, e o último dia é hoje, ainda incompleto.
+- Paginação real (run 47431634160): a primeira página traz as semanas **mais antigas**. Para as recentes, o código vai para o `rel="last"` e volta trocando o `page=` até cobrir `history_weeks`.
+- **Gráfico de histórico**, no estilo do star-history e feito do zero, sem copiar o código deles. Cada linha do ranking traz `weekly` (estrelas ganhas por semana) e `cumulative` (total no fim de cada semana, reconstruído para trás a partir do `stargazerCount`; `null` antes da criação). `data.weeks` guarda os domingos. Na página: até 5 repositórios comparados, os 3 primeiros marcados por padrão. A cor é presa ao repositório, e as 5 primeiras cores da paleta da skill dataviz foram validadas contra os fundos `#fff` e `#0d1117`. Há rótulos no fim das linhas (exceto em telas estreitas), legenda, tooltip com linha vertical e uma tabela recolhível.
+- Se a coleta falhar (sem token, nenhum histórico de estrelas, resultado vazio, erro de rede ou da API), o script publica uma página de teste com **dados fictícios** (repositórios `exemplo/...`, sem links), com a faixa "DADOS NÃO REAIS" e um aviso vermelho com o motivo da falha e o link do run. Ele sai com código 3; o workflow publica a página e depois o job `status` deixa o run vermelho. Decisão do dono em 2026-12-04, que substitui a regra anterior de não publicar nada em caso de falha.
 - `python trending.py --mock --out site` gera só a página de teste, sem chamar a API.
-- FORBIDDEN em um repositório só tira esse repositório do ranking e aparece no log. Organizações podem bloquear tokens fine-grained; antes, um único caso derrubava o run inteiro, e isso aconteceu no primeiro run com `GH_PAT` (2026-12-04).
-- O workflow confere o Pages (`configure-pages`) antes da coleta. A falta do `GH_PAT` é tratada pelo script, que publica a página de falha. O script recebe só o `GH_PAT`.
-- Se o rate limit acabar no meio, entram só os repositórios com contagem completa (nunca números subcontados) e a página mostra "resultado parcial".
+- O workflow confere o Pages (`configure-pages`) antes da coleta. O script usa o `GH_PAT` e, na falta dele, o `GITHUB_TOKEN`.
 - As actions estão nas majors com Node 24 (checkout v7, setup-python v7, configure-pages v6, upload-pages-artifact v5, deploy-pages v5), porque o Node 20 foi descontinuado nos runners.
-- Sessões do Claude Code na nuvem não alcançam a GraphQL do GitHub nem as rotas de Pages e secrets. Ali só dá para testar com a API simulada; a execução real precisa do Actions ou de uma máquina local.
-- Run de 2026-12-04 com o `GH_PAT` fine-grained ("Public repositories" + "Starring: Read-only"): sem erro, mas `stargazers.totalCount = 0` em todos os 228 repositórios, que têm 20 estrelas ou mais. O token passa pela permissão e não enxerga os dados. A hipótese anterior, de que a API ignorava o `orderBy`, foi descartada pelo `diag`. O script agora para com erro claro nesse caso. Token recomendado: classic sem escopos.
-- A leitura usa ASC + `last`/`before`, que traz as estrelas mais recentes primeiro mesmo se o `orderBy` for ignorado. O log mostra um `diag` com `totalCount` e o intervalo de datas dos 5 primeiros repositórios.
-- Os baldes diários são períodos de 24h contados a partir do corte da janela; datas de calendário ficaram de fora.
+- Sessões do Claude Code na nuvem não alcançam a GraphQL do GitHub, repositórios de terceiros nem as rotas de Pages e secrets. Ali dá para testar com a API simulada e chamar `/stargazers/history` no próprio repositório; a execução real precisa do Actions ou de uma máquina local.
 - As flags `novo`, `poucos forks` e `pico de 1 dia` são heurísticas e servem só de sinal para conferência manual.
 
 ## Status (2026-12-04)
-- O código está na `main`. As quatro primeiras execuções falharam por falta do `GH_PAT` (o log mostra `GH_PAT:` vazio), sem bug no código. Robustez e workflow revisados no branch `bot/zen-mccarthy-m7rbb5`.
-- Pages ativado e secret `GH_PAT` criado pelo dono em 2026-12-04. O primeiro token, fine-grained só com "Public repositories", recebeu FORBIDDEN em todos os 228 repositórios ("Resource not accessible by personal access token"). A causa provável é a falta da permissão de conta Starring. Recomendado: token classic sem escopos, ou fine-grained com "Starring: Read-only".
+- Pages ativo e secret `GH_PAT` (classic) configurado. Coleta migrada para `/stargazers/history`. Se ela falhar, o site mostra a página de teste com o motivo.
 
 ## Próximos passos possíveis
 - Histórico: gravar o `data.json` diário numa branch `data` (exige `contents: write`) e mostrar a tendência entre dias.

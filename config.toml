@@ -8,7 +8,7 @@ candidates_per_query = 30   # resultados de cada busca (máx. 100)
 max_candidates_per_group = 60
 min_stars = 20              # piso de estrelas para entrar como candidato
 created_within_days = 120   # busca extra por projetos novos
-max_pages_per_repo = 20     # 20 x 100 = até 2000 estrelas contadas por repo na janela
+history_weeks = 26          # semanas no gráfico de histórico de estrelas
 
 [groups.ia-generativa]
 label = "IA generativa / LLM"

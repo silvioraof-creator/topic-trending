@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Topic Trending: ranking de repositórios por estrelas ganhas numa janela, agrupado por tópico.
 
-Usa a API GraphQL do GitHub (stargazers ordenados por STARRED_AT), que devolve a data de cada
-estrela. Isso reproduz o critério do github.com/trending (estrelas ganhas no período) com o
-filtro por tópico que a página oficial não oferece.
+Busca candidatos por tópico na GraphQL e conta as estrelas por dia em GET /repos/{r}/stargazers/history.
+A lista de stargazers (REST e GraphQL) foi restrita a admins e colaboradores pelo GitHub em julho de 2026.
+Isso reproduz o critério do github.com/trending (estrelas ganhas no período) com o filtro por tópico que
+a página oficial não oferece.
 
 Uso:  GITHUB_TOKEN=... python trending.py [--config config.toml] [--out site]
 Sem dependências externas (Python 3.11+).
@@ -13,12 +14,13 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import time
 import tomllib
 import urllib.error
 import urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 API = "https://api.github.com/graphql"
@@ -30,12 +32,11 @@ class RateLimited(Exception):
     pass
 
 
-STATE = {"remaining": None, "calls": 0, "errors": []}
+STATE = {"remaining": None, "calls": 0}
 
 
 def gql(query: str, variables: dict | None, token: str, retries: int = 4) -> dict:
     body = json.dumps({"query": query, "variables": variables or {}}).encode()
-    STATE["errors"] = []
     for attempt in range(retries):
         req = urllib.request.Request(
             API,
@@ -64,10 +65,7 @@ def gql(query: str, variables: dict | None, token: str, retries: int = 4) -> dic
             msg = json.dumps(data["errors"], ensure_ascii=False)[:800]
             if not data.get("data"):
                 raise RuntimeError(msg)
-            STATE["errors"] = data["errors"]
-            other = [e for e in data["errors"] if e.get("type") != "FORBIDDEN"]
-            if other:
-                print(f"  aviso GraphQL: {json.dumps(other, ensure_ascii=False)[:800]}", file=sys.stderr)
+            print(f"  aviso GraphQL: {msg}", file=sys.stderr)
         if STATE["remaining"] is not None and STATE["remaining"] < 30:
             raise RateLimited(f"rate limit quase esgotado ({STATE['remaining']})")
         return data["data"]
@@ -90,113 +88,127 @@ query($q: String!, $n: Int!) {
 }
 """
 
-# Ordem ASC (a padrão da conexão) lida de trás para frente com last/before: as estrelas mais recentes
-# vêm primeiro mesmo se a API ignorar o orderBy. Com DESC + first, se a ordem fosse ignorada, a primeira
-# página traria as estrelas mais antigas e nenhuma cairia na janela.
-STAR_FIELDS = "stargazers(last: 100%s, orderBy: {field: STARRED_AT, direction: ASC}) { totalCount edges { starredAt } pageInfo { hasPreviousPage startCursor } }"
-
-
 def search(q: str, n: int, token: str) -> list[dict]:
     data = gql(SEARCH_Q, {"q": q, "n": n}, token)
     return [x for x in data["search"]["nodes"] if x and not x["isArchived"] and not x["isFork"]]
 
 
-def _repo_block(alias: str, full: str, after: str | None) -> str:
-    owner, name = full.split("/", 1)
-    cursor = f", before: {json.dumps(after)}" if after else ""
-    return f"{alias}: repository(owner: {json.dumps(owner)}, name: {json.dumps(name)}) {{ {STAR_FIELDS % cursor} }}"
+REST = "https://api.github.com"
 
 
-def fetch_stars(repos: list[str], cutoff: datetime, max_pages: int, token: str, batch: int = 10) -> tuple[dict[str, dict], bool]:
-    """Retorna ({repo: {"times": [...], "capped": bool}}, parcial).
-
-    Só entram repositórios com a contagem concluída: se o rate limit acabar no meio, os que
-    ainda tinham páginas pendentes ficam de fora em vez de aparecerem com número subcontado.
-    """
-    out = {r: {"times": [], "capped": False} for r in repos}
-    pending = {r: None for r in repos}  # repo -> cursor
-    pages = {r: 0 for r in repos}
-    forbidden: dict[str, str] = {}  # repo -> mensagem (ex.: organização que bloqueia tokens fine-grained)
-    readable = 0  # repositórios cuja primeira página de stargazers veio
-    unordered = 0  # páginas que vieram fora de ordem (reordenadas localmente)
-    empty = 0  # repositórios lidos com totalCount 0 (todos os candidatos têm >= min_stars)
-    diag = 0
-    while pending:
-        items = list(pending.items())[:batch]
-        query = "query {\n" + "\n".join(_repo_block(f"r{i}", r, c) for i, (r, c) in enumerate(items)) + "\n}"
-        try:
-            data = gql(query, None, token)
-        except RateLimited as e:
-            print(f"AVISO: {e}; {len(pending)} repositórios sem contagem completa ficam de fora", file=sys.stderr)
-            for r in pending:
-                out.pop(r, None)
-            return out, True
-        for e in STATE["errors"]:
-            path = e.get("path") or []
-            if e.get("type") == "FORBIDDEN" and path and path[0].startswith("r") and path[0][1:].isdigit():
-                repo = items[int(path[0][1:])][0]
-                if repo not in forbidden:
-                    forbidden[repo] = e.get("message", "")
-        for i, (repo, _) in enumerate(items):
-            node = (data or {}).get(f"r{i}")
-            pages[repo] += 1
-            del pending[repo]
-            if repo in forbidden:
-                out.pop(repo, None)
-                continue
-            conn = (node or {}).get("stargazers")
-            if not conn:  # repositório removido/renomeado ou erro parcial nesse alias
-                continue
-            if pages[repo] == 1:
-                readable += 1
-                if not conn.get("totalCount"):
-                    empty += 1
-            times = [datetime.fromisoformat(e["starredAt"].replace("Z", "+00:00")) for e in conn["edges"]]
-            times.reverse()  # página em ordem ASC: inverte para começar pela estrela mais recente
-            if any(a < b for a, b in zip(times, times[1:])):
-                unordered += 1
-                times.sort(reverse=True)
-            if pages[repo] == 1 and diag < 5:
-                diag += 1
-                span = f"{times[0]:%Y-%m-%d %H:%M} .. {times[-1]:%Y-%m-%d %H:%M}" if times else "vazia"
-                print(f"  diag {repo}: total={conn.get('totalCount')} página={len(times)} recente..antiga={span}", file=sys.stderr)
-            reached_cutoff = False
-            for t in times:
-                if t < cutoff:
-                    reached_cutoff = True
-                    break
-                out[repo]["times"].append(t)
-            more = conn["pageInfo"]["hasPreviousPage"] and not reached_cutoff
-            if more and pages[repo] < max_pages:
-                pending[repo] = conn["pageInfo"]["startCursor"]
-            elif more:
-                out[repo]["capped"] = True
-    if readable and empty == readable:
-        raise SystemExit(
-            f"ERRO: o token leu {readable} repositórios, mas todos vieram com 0 stargazers, embora tenham "
-            "estrelas. O token passa pela permissão e não enxerga os dados; isso aconteceu com um fine-grained "
-            "com 'Starring'. Use no secret GH_PAT um token classic sem escopos."
+def rest_get(path: str, token: str, retries: int = 4) -> tuple[object, str]:
+    """GET na REST. Devolve (json, cabeçalho Link). HTTPError 403/404 sobe para quem chamou."""
+    for attempt in range(retries):
+        req = urllib.request.Request(
+            path if path.startswith("http") else REST + path,
+            headers={
+                "Authorization": f"bearer {token}",
+                "Accept": "application/vnd.github+json",
+                "User-Agent": "topic-trending",
+            },
         )
-    if unordered:
-        print(f"AVISO: {unordered} páginas de stargazers vieram fora de ordem e foram reordenadas", file=sys.stderr)
-    if forbidden:
-        print(f"AVISO: {len(forbidden)} de {len(repos)} repositórios negaram leitura de stargazers e ficam de fora:", file=sys.stderr)
-        for r, m in list(forbidden.items())[:15]:
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                STATE["calls"] += 1
+                rem = r.headers.get("x-ratelimit-remaining")
+                if rem is not None:
+                    STATE["remaining"] = int(rem)
+                return json.load(r), r.headers.get("link") or ""
+        except urllib.error.HTTPError as e:
+            limited = e.code == 429 or (e.code == 403 and e.headers.get("x-ratelimit-remaining") == "0")
+            if (limited or e.code in (502, 503, 504)) and attempt < retries - 1:
+                wait = int(e.headers.get("retry-after") or 15 * (attempt + 1))
+                print(f"  HTTP {e.code} em {path}, aguardando {wait}s", file=sys.stderr)
+                time.sleep(wait)
+                continue
+            raise
+    raise RuntimeError(f"REST falhou após várias tentativas: {path}")
+
+
+def _link(header: str, rel: str) -> str | None:
+    for part in header.split(","):
+        m = re.search(r'<([^>]+)>\s*;\s*rel="([^"]+)"', part)
+        if m and m.group(2) == rel:
+            return m.group(1)
+    return None
+
+
+def star_history(repo: str, token: str, since: datetime) -> dict:
+    """Estrelas por dia (UTC) desde `since`, via GET /repos/{repo}/stargazers/history.
+
+    Esse endpoint substituiu a lista de stargazers, que o GitHub restringiu a admins e colaboradores em
+    julho de 2026. A resposta é uma lista de semanas, cada uma com `week` (domingo 00:00 UTC, em segundos
+    Unix), `total` e `days` (7 contagens, de domingo a sábado). Cada página traz até ~30 semanas. Como não
+    sabemos se a primeira página é a das semanas mais antigas ou a das mais recentes, quando ela não alcança
+    `since` seguimos o Link rel="last".
+    """
+    data, link = rest_get(f"/repos/{repo}/stargazers/history", token)
+    weeks = list(data)
+    need = since.timestamp() - 7 * 86400
+    last = _link(link, "last")
+    if last:
+        # Há mais de uma página e a primeira traz as semanas mais antigas: as recentes estão na última e nas
+        # anteriores a ela. Ir à última sempre, e não só quando a primeira termina antes de `since`: um repositório
+        # de 40 semanas tem a primeira página terminando há ~10 semanas, e a janela recente ficaria zerada.
+        m = re.search(r"([?&]page=)(\d+)", last)
+        page = int(m.group(2)) if m else None
+        url = last
+        while url:
+            more, _ = rest_get(url, token)
+            more = list(more)
+            weeks += more
+            page = page - 1 if page else None
+            oldest = min((w["week"] for w in more), default=0)
+            url = (last[: m.start(2)] + str(page) + last[m.end(2):]) if (m and page and page > 1 and oldest > need) else None
+    by_day: dict[str, int] = {}
+    for w in weeks:
+        start = datetime.fromtimestamp(w["week"], timezone.utc)
+        for i, n in enumerate(w.get("days") or []):
+            d = (start + timedelta(days=i)).date().isoformat()
+            by_day[d] = by_day.get(d, 0) + int(n or 0)
+    return by_day
+
+
+def fetch_history(repos: list[str], since: datetime, token: str, workers: int = 6) -> tuple[dict[str, dict[str, int]], bool]:
+    """Retorna ({repo: {dia ISO: estrelas}} desde `since`, parcial). Repositórios que falharem ficam de fora."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    out: dict[str, dict[str, int]] = {}
+    failed: dict[str, str] = {}
+    partial = False
+
+    def one(repo: str):
+        try:
+            return repo, star_history(repo, token, since), None
+        except urllib.error.HTTPError as e:
+            return repo, None, f"HTTP {e.code}: {e.read()[:150].decode(errors='replace')}"
+        except Exception as e:
+            return repo, None, f"{type(e).__name__}: {str(e)[:150]}"
+
+    with ThreadPoolExecutor(workers) as ex:
+        for repo, daily, err in ex.map(one, repos):
+            if err:
+                failed[repo] = err
+            else:
+                out[repo] = daily
+    for repo in repos[:3]:
+        if repo in out:
+            print(f"  diag {repo}: {sorted(out[repo].items())[-7:]}", file=sys.stderr)
+    if failed:
+        partial = True
+        print(f"AVISO: {len(failed)} de {len(repos)} repositórios sem histórico de estrelas:", file=sys.stderr)
+        for r, m in list(failed.items())[:10]:
             print(f"  {r}: {m}", file=sys.stderr)
-        if readable == 0:
+        if not out:
             raise SystemExit(
-                "ERRO: o token não leu stargazers de nenhum repositório. O GITHUB_TOKEN do Actions tem esse "
-                "bloqueio. No secret GH_PAT use um token classic sem escopos ou um fine-grained com "
-                "'Public repositories' e a permissão de conta 'Starring: Read-only'. "
-                f"Mensagem da API: {next(iter(forbidden.values()))}"
+                f"ERRO: nenhum repositório devolveu histórico de estrelas. Exemplo: {next(iter(failed.items()))}"
             )
-    return out, False
+    return out, partial
 
 
 # ---------------------------------------------------------------- lógica
 def collect(cfg: dict, token: str, now: datetime) -> dict:
     window = cfg["window_days"]
-    cutoff = now - timedelta(days=window)
     pushed_since = (now - timedelta(days=window)).date().isoformat()
     created_since = (now - timedelta(days=cfg["created_within_days"])).date().isoformat()
     n = min(cfg["candidates_per_query"], 100)
@@ -222,21 +234,30 @@ def collect(cfg: dict, token: str, now: datetime) -> dict:
 
     all_repos = sorted({r for m in group_members.values() for r in m})
     print(f"medindo estrelas de {len(all_repos)} repositórios", file=sys.stderr)
-    stars, partial = fetch_stars(all_repos, cutoff, cfg["max_pages_per_repo"], token)
-
-    # baldes de 24h contados a partir do corte; o rótulo é a data de fim de cada período
-    days = [(cutoff + timedelta(days=i + 1)).date() for i in range(window)]
+    # dias de calendário UTC; o último é hoje, ainda incompleto
+    days = [(now - timedelta(days=window - 1 - i)).date().isoformat() for i in range(window)]
+    hw = cfg.get("history_weeks", 26)
+    today = now.date()
+    this_sunday = today - timedelta(days=(today.weekday() + 1) % 7)
+    weeks = [this_sunday - timedelta(weeks=hw - 1 - i) for i in range(hw)]
+    since = datetime.combine(min(weeks[0], date.fromisoformat(days[0])), datetime.min.time(), timezone.utc)
+    history, partial = fetch_history(all_repos, since, token)
 
     def build(full: str) -> dict | None:
-        s = stars.get(full)
-        if not s or not s["times"]:
+        by_day = history.get(full)
+        daily = [by_day.get(d, 0) for d in days] if by_day else None
+        if not daily or not sum(daily):
             return None
         m = repo_meta[full]
-        daily = [0] * window
-        for t in s["times"]:
-            idx = min(int((t - cutoff).total_seconds() // 86400), window - 1)
-            daily[idx] += 1
-        gained = len(s["times"])
+        gained = sum(daily)
+        # estrelas acumuladas ao fim de cada semana, reconstruídas para trás a partir do total atual
+        wgain = [sum(by_day.get((w + timedelta(days=k)).isoformat(), 0) for k in range(7)) for w in weeks]
+        cum, acc = [0] * hw, m["stargazerCount"]
+        for i in range(hw - 1, -1, -1):
+            cum[i] = max(acc, 0)
+            acc -= wgain[i]
+        created = date.fromisoformat(m["createdAt"][:10])
+        cum = [None if w + timedelta(days=6) < created else c for w, c in zip(weeks, cum)]
         total = m["stargazerCount"]
         flags = []
         if m["createdAt"][:10] >= (now - timedelta(days=30)).date().isoformat():
@@ -256,9 +277,11 @@ def collect(cfg: dict, token: str, now: datetime) -> dict:
             "issues": m["issues"]["totalCount"],
             "created": m["createdAt"][:10],
             "gained": gained,
-            "capped": s["capped"],
+            "capped": False,
             "growth_pct": round(100 * gained / max(total - gained, 1), 1),
             "daily": daily,
+            "weekly": wgain,
+            "cumulative": cum,
             "flags": flags,
         }
 
@@ -275,7 +298,8 @@ def collect(cfg: dict, token: str, now: datetime) -> dict:
     return {
         "generated_at": now.isoformat(timespec="minutes"),
         "window_days": window,
-        "days": [d.isoformat() for d in days],
+        "days": days,
+        "weeks": [w.isoformat() for w in weeks],
         "partial": partial,
         "api_calls": STATE["calls"],
         "rate_remaining": STATE["remaining"],
@@ -299,8 +323,11 @@ def mock_data(cfg: dict, now: datetime) -> dict:
 
     rnd = random.Random(now.date().isoformat())
     window = cfg["window_days"]
-    cutoff = now - timedelta(days=window)
     langs = ["Python", "TypeScript", "Rust", "Go", "C++", ""]
+    hw = cfg.get("history_weeks", 26)
+    today = now.date()
+    this_sunday = today - timedelta(days=(today.weekday() + 1) % 7)
+    weeks = [this_sunday - timedelta(weeks=hw - 1 - i) for i in range(hw)]
     groups = {}
     for gid, g in cfg["groups"].items():
         rows = []
@@ -309,6 +336,15 @@ def mock_data(cfg: dict, now: datetime) -> dict:
             gained = sum(daily)
             stars = gained + rnd.randint(50, 20000)
             topic = g["topics"][i % len(g["topics"])]
+            start = rnd.randint(0, hw // 2) if i % 3 == 0 else 0  # alguns "nascem" no meio da série
+            weekly = [0 if k < start else rnd.randint(5, 150) * (1 + k // 8) for k in range(hw)]
+            weekly[-1] = gained
+            stars = max(stars, sum(weekly) + rnd.randint(10, 3000))
+            cum, acc = [0] * hw, stars
+            for k in range(hw - 1, -1, -1):
+                cum[k] = max(acc, 0)
+                acc -= weekly[k]
+            cum = [None if k < start else c for k, c in enumerate(cum)]
             rows.append({
                 "repo": f"exemplo/{topic}-demo-{i + 1}",
                 "url": None,
@@ -323,6 +359,8 @@ def mock_data(cfg: dict, now: datetime) -> dict:
                 "capped": False,
                 "growth_pct": round(100 * gained / max(stars - gained, 1), 1),
                 "daily": daily,
+                "weekly": weekly,
+                "cumulative": cum,
                 "flags": ["exemplo"],
             })
         rows.sort(key=lambda x: -x["gained"])
@@ -330,7 +368,8 @@ def mock_data(cfg: dict, now: datetime) -> dict:
     return {
         "generated_at": now.isoformat(timespec="minutes"),
         "window_days": window,
-        "days": [(cutoff + timedelta(days=i + 1)).date().isoformat() for i in range(window)],
+        "days": [(now - timedelta(days=window - 1 - i)).date().isoformat() for i in range(window)],
+        "weeks": [w.isoformat() for w in weeks],
         "partial": False,
         "api_calls": STATE["calls"],
         "rate_remaining": STATE["remaining"],
@@ -363,7 +402,7 @@ def main() -> int:
         token = os.environ.get("GH_PAT") or os.environ.get("GITHUB_TOKEN")
         try:
             if not token:
-                raise SystemExit("ERRO: secret GH_PAT ausente. Crie um token classic sem escopos e salve como GH_PAT.")
+                raise SystemExit("ERRO: nenhum token. Defina GH_PAT ou GITHUB_TOKEN.")
             data = collect(cfg, token, now)
             if not sum(len(g["repos"]) for g in data["groups"].values()):
                 raise SystemExit("ERRO: nenhum repositório com estrelas na janela.")

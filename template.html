@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Topic Trending</title>
 <style>
-:root{--bg:#fff;--fg:#1f2328;--mut:#656d76;--bd:#d0d7de;--acc:#0969da;--bar:#2da44e;--warn:#9a6700;--chip:#f6f8fa;--err:#cf222e}
-@media (prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--mut:#8d96a0;--bd:#30363d;--acc:#4493f8;--bar:#3fb950;--warn:#d29922;--chip:#161b22;--err:#f85149}}
+:root{--bg:#fff;--fg:#1f2328;--mut:#656d76;--bd:#d0d7de;--acc:#0969da;--bar:#2da44e;--warn:#9a6700;--chip:#f6f8fa;--err:#cf222e;--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--mut:#8d96a0;--bd:#30363d;--acc:#4493f8;--bar:#3fb950;--warn:#d29922;--chip:#161b22;--err:#f85149;--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b}}
 *{box-sizing:border-box}body{margin:0;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;background:var(--bg);color:var(--fg)}
 header{padding:20px 16px 8px;max-width:1100px;margin:auto}h1{margin:0 0 4px;font-size:22px}.meta{color:var(--mut);font-size:13px}
 nav{display:flex;gap:6px;flex-wrap:wrap;padding:8px 16px;max-width:1100px;margin:auto;position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--bd);z-index:1}
@@ -23,7 +23,20 @@ svg{display:block}
 .bn b{display:block;margin-bottom:2px}.bn a{color:inherit}
 .bn.mock{border-color:var(--warn);color:var(--warn);background:color-mix(in srgb,var(--warn) 10%,transparent)}
 .bn.err{border-color:var(--err);color:var(--err);background:color-mix(in srgb,var(--err) 10%,transparent)}
-.bn.ok{border-color:var(--bar);color:var(--bar)}.empty{color:var(--mut);padding:24px 0}.warn{color:var(--warn)}
+.bn.ok{border-color:var(--bar);color:var(--bar)}
+.hist{border:1px solid var(--bd);border-radius:8px;padding:12px 14px;margin:10px 0 6px}
+.hist h2{font-size:15px;margin:0}.hist .sub{color:var(--mut);font-size:12px;margin:2px 0 8px}
+.lg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;margin-bottom:6px}.lg span{display:inline-flex;align-items:center;gap:6px}
+.lg i{width:14px;height:3px;border-radius:2px;display:inline-block}
+.chart{position:relative}.chart svg{display:block;max-width:100%;height:auto;overflow:visible}
+.chart .ax{fill:var(--mut);font-size:11px}.chart .gl{stroke:var(--bd);stroke-width:1}
+.chart .lab{fill:var(--fg);font-size:11px}
+.tip{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:6px 8px;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,.15);white-space:nowrap;display:none;z-index:2}
+.tip div{display:flex;align-items:center;gap:6px}.tip i{width:10px;height:3px;border-radius:2px;display:inline-block}
+.hist details{margin-top:6px;font-size:12px}.hist table{border-collapse:collapse;margin-top:6px;font-variant-numeric:tabular-nums}
+.hist th,.hist td{border-bottom:1px solid var(--bd);padding:2px 8px;text-align:right}.hist th:first-child,.hist td:first-child{text-align:left}
+.cmp{font-size:12px;color:var(--mut);display:inline-flex;align-items:center;gap:4px;margin-left:8px;cursor:pointer}
+.cmp i{width:10px;height:3px;border-radius:2px;display:inline-block}.empty{color:var(--mut);padding:24px 0}.warn{color:var(--warn)}
 @media (max-width:640px){.row{grid-template-columns:28px 1fr 70px}.sp{display:none}}
 </style>
 </head>
@@ -47,17 +60,87 @@ function spark(daily, days){
   return s;
 }
 
+const SEL = {}, MAXSEL = 5; let CUR = null, RT = null, LASTW = innerWidth;
+addEventListener('resize', () => { clearTimeout(RT); RT = setTimeout(() => { if (CUR && innerWidth !== LASTW) { LASTW = innerWidth; show(CUR); } }, 150); });
+// cor presa ao repositório: o primeiro slot livre na hora em que ele é marcado
+function pick(gid, repo){ const used = new Set(SEL[gid].values()); let k = 0; while (used.has(k)) k++; SEL[gid].set(repo, k); }
+function alertMax(){ const t = document.getElementById('maxmsg'); if (t) { t.hidden = false; setTimeout(() => t.hidden = true, 2500); } }
+const ddmm = iso => iso.slice(8, 10) + '/' + iso.slice(5, 7);
+
+function drawHistory(gid, H){
+  const g = DATA.groups[gid], weeks = DATA.weeks || [];
+  H.appendChild(el('h2', null, `Histórico de estrelas · últimas ${weeks.length} semanas`));
+  H.appendChild(el('div', 'sub', 'Estrelas acumuladas no fim de cada semana (a última ainda está em curso). Marque "comparar" em até 5 repositórios da lista.'));
+  const msg = el('div', 'sub warn', `Máximo de ${MAXSEL} repositórios no gráfico.`); msg.id = 'maxmsg'; msg.hidden = true; H.appendChild(msg);
+  const series = [...SEL[gid].entries()].map(([repo, k]) => ({ r: g.repos.find(x => x.repo === repo), k })).filter(x => x.r && x.r.cumulative);
+  if (!series.length || !weeks.length) { H.appendChild(el('div', 'empty', 'Nenhum repositório selecionado.')); return; }
+  const lg = el('div', 'lg');
+  series.forEach(({ r, k }) => { const sp = el('span'), i = el('i'); i.style.background = `var(--s${k + 1})`; sp.append(i, document.createTextNode(r.repo)); lg.appendChild(sp); });
+  H.appendChild(lg);
+
+  const W = Math.max(300, Math.round(H.clientWidth - 30)), narrow = W < 600, Ht = narrow ? 220 : 300;
+  const m = { l: 44, r: narrow ? 12 : 190, t: 10, b: 26 }, pw = W - m.l - m.r, ph = Ht - m.t - m.b;
+  const short = t => t.length > 22 ? t.slice(0, 21) + '…' : t;
+  const vals = series.flatMap(({ r }) => r.cumulative.filter(v => v != null));
+  const ymax = niceMax(Math.max(1, ...vals)), n = weeks.length;
+  const X = i => m.l + (n === 1 ? pw / 2 : i * pw / (n - 1)), Y = v => m.t + ph - v / ymax * ph;
+  const ns = 'http://www.w3.org/2000/svg', mk = (t, a) => { const e = document.createElementNS(ns, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
+  const svg = mk('svg', { viewBox: `0 0 ${W} ${Ht}`, width: W, height: Ht, role: 'img', 'aria-label': 'Gráfico de linhas das estrelas acumuladas por semana' });
+  for (let t = 0; t <= 4; t++) { const v = ymax * t / 4, y = Y(v);
+    svg.appendChild(mk('line', { x1: m.l, x2: m.l + pw, y1: y, y2: y, class: 'gl' }));
+    const tx = mk('text', { x: m.l - 6, y: y + 4, 'text-anchor': 'end', class: 'ax' }); tx.textContent = fmt(v); svg.appendChild(tx); }
+  [0, Math.floor((n - 1) / 2), n - 1].forEach(i => { const tx = mk('text', { x: X(i), y: Ht - 6, 'text-anchor': i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle', class: 'ax' }); tx.textContent = ddmm(weeks[i]); svg.appendChild(tx); });
+  const ends = [];
+  series.forEach(({ r, k }) => {
+    const col = `var(--s${k + 1})`, pts = r.cumulative.map((v, i) => v == null ? null : [X(i), Y(v)]);
+    const d = pts.reduce((acc, p, i) => p ? acc + (acc && pts[i - 1] ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1) : acc, '');
+    svg.appendChild(mk('path', { d, fill: 'none', stroke: col, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+    const last = pts[n - 1]; if (last) { svg.appendChild(mk('circle', { cx: last[0], cy: last[1], r: 4, fill: col, stroke: 'var(--bg)', 'stroke-width': 2 })); ends.push({ y: last[1], r, col }); }
+  });
+  ends.sort((a, b) => a.y - b.y); for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + 14);
+  if (!narrow) ends.forEach(e => { const tx = mk('text', { x: m.l + pw + 10, y: e.y + 4, class: 'lab' }); tx.textContent = `${short(e.r.repo.split('/')[1])} ${fmt(e.r.stars)}`; svg.appendChild(tx); });
+  const cross = mk('line', { y1: m.t, y2: m.t + ph, class: 'gl', 'stroke-dasharray': '3 3', visibility: 'hidden' }); svg.appendChild(cross);
+  const hit = mk('rect', { x: m.l, y: m.t, width: pw, height: ph, fill: 'transparent' }); svg.appendChild(hit);
+  const box = el('div', 'chart'), tip = el('div', 'tip'); box.append(svg, tip); H.appendChild(box);
+  const move = ev => { const b = svg.getBoundingClientRect(), x = (ev.clientX - b.left) * W / b.width;
+    const i = Math.max(0, Math.min(n - 1, Math.round((x - m.l) / (n === 1 ? 1 : pw / (n - 1)))));
+    cross.setAttribute('x1', X(i)); cross.setAttribute('x2', X(i)); cross.setAttribute('visibility', 'visible');
+    tip.replaceChildren(el('b', null, `semana de ${ddmm(weeks[i])}${i === n - 1 ? ' (em curso)' : ''}`));
+    series.forEach(({ r, k }) => { const row = el('div'), sw = el('i'); sw.style.background = `var(--s${k + 1})`; const v = r.cumulative[i], w = r.weekly ? r.weekly[i] : null;
+      row.append(sw, document.createTextNode(`${r.repo.split('/')[1]}: ${v == null ? '—' : fmt(v)}${w ? ` (+${fmt(w)})` : ''}`)); tip.appendChild(row); });
+    tip.style.display = 'block'; const px = X(i) * b.width / W; tip.style.left = Math.min(px + 12, b.width - tip.offsetWidth) + 'px'; tip.style.top = '8px'; };
+  hit.addEventListener('pointermove', move); hit.addEventListener('pointerleave', () => { tip.style.display = 'none'; cross.setAttribute('visibility', 'hidden'); });
+
+  const det = el('details'); det.appendChild(el('summary', null, 'Ver os números em tabela'));
+  const tb = el('table'), hr = el('tr'); hr.appendChild(el('th', null, 'Semana')); series.forEach(({ r }) => hr.appendChild(el('th', null, r.repo))); tb.appendChild(hr);
+  weeks.forEach((w, i) => { const tr = el('tr'); tr.appendChild(el('td', null, ddmm(w) + '/' + w.slice(0, 4)));
+    series.forEach(({ r }) => tr.appendChild(el('td', null, r.cumulative[i] == null ? '—' : r.cumulative[i].toLocaleString('pt-BR')))); tb.appendChild(tr); });
+  det.appendChild(tb); H.appendChild(det);
+}
+function niceMax(v){ const p = Math.pow(10, Math.floor(Math.log10(v))), f = v / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p; }
+
 function show(gid){
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.g === gid));
   const g = DATA.groups[gid], L = document.getElementById('list'); L.replaceChildren();
   L.appendChild(el('div', 'tags', `Tópicos: ${g.topics.join(', ')} · ${g.candidates} candidatos avaliados`));
   if (!g.repos.length) { L.appendChild(el('div', 'empty', 'Nenhum repositório ganhou estrelas na janela.')); return; }
+  if (!SEL[gid]) SEL[gid] = new Map();
+  if (!SEL[gid].size) g.repos.filter(r => r.cumulative).slice(0, 3).forEach(r => pick(gid, r.repo));
+  const H = el('section', 'hist'); H.setAttribute('aria-label', 'Histórico de estrelas'); L.appendChild(H);
+  drawHistory(gid, H);
   g.repos.forEach((r, i) => {
     const row = el('div', 'row'); row.appendChild(el('div', 'rk', i + 1));
     const c = el('div', 'nm');
     if (r.url) { const a = el('a', null, r.repo); a.href = r.url; a.target = '_blank'; a.rel = 'noopener'; c.appendChild(a); }
     else c.appendChild(el('strong', null, r.repo));
     r.flags.forEach(f => c.appendChild(el('span', 'fl', f)));
+    if (r.cumulative) {
+      const lb = el('label', 'cmp'), cb = el('input'); cb.type = 'checkbox'; cb.checked = SEL[gid].has(r.repo);
+      const sw = el('i'); if (cb.checked) sw.style.background = `var(--s${SEL[gid].get(r.repo) + 1})`;
+      cb.onchange = () => { if (cb.checked && SEL[gid].size >= MAXSEL) { cb.checked = false; alertMax(); return; }
+        cb.checked ? pick(gid, r.repo) : SEL[gid].delete(r.repo); show(gid); };
+      lb.append(cb, sw, document.createTextNode('comparar')); c.appendChild(lb);
+    }
     if (r.description) c.appendChild(el('div', 'ds', r.description));
     c.appendChild(el('div', 'sm', [r.language, `★ ${fmt(r.stars)}`, `forks ${fmt(r.forks)}`, `issues ${fmt(r.issues)}`, `criado ${r.created}`].filter(Boolean).join(' · ')));
     row.appendChild(c);
@@ -65,7 +148,7 @@ function show(gid){
     const gn = el('div', 'gn', `+${fmt(r.gained)}${r.capped ? '+' : ''}`); gn.appendChild(el('small', null, `${r.growth_pct}% na janela`)); row.appendChild(gn);
     L.appendChild(row);
   });
-  history.replaceState(null, '', '#' + gid);
+  history.replaceState(null, '', '#' + gid); CUR = gid;
 }
 
 function banners(){
