@@ -2,18 +2,27 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Topic Trending</title>
 <style>
 :root{--bg:#fff;--fg:#1f2328;--mut:#656d76;--bd:#d0d7de;--acc:#0969da;--bar:#2da44e;--warn:#9a6700;--chip:#f6f8fa;--err:#cf222e;--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac}
 @media (prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--mut:#8d96a0;--bd:#30363d;--acc:#4493f8;--bar:#3fb950;--warn:#d29922;--chip:#161b22;--err:#f85149;--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b}}
 *{box-sizing:border-box}body{margin:0;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;background:var(--bg);color:var(--fg)}
 header{padding:20px 16px 8px;max-width:1100px;margin:auto}h1{margin:0 0 4px;font-size:22px}.meta{color:var(--mut);font-size:13px}
-nav{display:flex;gap:6px;flex-wrap:wrap;padding:8px 16px;max-width:1100px;margin:auto;position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--bd);z-index:1}
-nav button{border:1px solid var(--bd);background:var(--chip);color:var(--fg);padding:6px 12px;border-radius:999px;cursor:pointer;font:inherit}
+nav{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;padding:8px 16px;max-width:1100px;margin:auto;position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--bd);z-index:3;mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);scroll-padding-inline:16px}nav::-webkit-scrollbar{display:none}
+nav button{flex:0 0 auto;white-space:nowrap;scroll-snap-align:start;min-height:36px;border:1px solid var(--bd);background:var(--chip);color:var(--fg);padding:6px 14px;border-radius:999px;cursor:pointer;font:inherit}
+nav button.fy{font-weight:600}nav button.fy:not(.on){border-color:var(--acc);color:var(--acc)}
 nav button.on{background:var(--acc);border-color:var(--acc);color:#fff}
 main{max-width:1100px;margin:auto;padding:8px 16px 40px}.tags{color:var(--mut);font-size:12px;margin:8px 0}
 .row{display:grid;grid-template-columns:36px 1fr 110px 90px;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--bd)}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.act{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:4px 12px;border:1px solid var(--bd);border-radius:999px;background:var(--chip);color:var(--fg);font:inherit;font-size:13px;cursor:pointer}
+.act[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}.act i{width:12px;height:3px;border-radius:2px;display:inline-block}.act.like[aria-pressed=true]{border-color:var(--s5);color:var(--fg)}
+.why{display:inline-block;font-size:11px;padding:0 8px;border-radius:999px;background:var(--chip);color:var(--mut);border:1px dashed var(--bd);margin-left:4px}
+.seg{display:inline-flex;border:1px solid var(--bd);border-radius:8px;overflow:hidden;margin:4px 0 8px}.seg button{border:0;background:transparent;color:var(--fg);font:inherit;font-size:13px;padding:6px 12px;min-height:34px;cursor:pointer}.seg button[aria-pressed=true]{background:var(--acc);color:#fff}
+.stat{color:var(--bar);font-weight:600}.gh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}.tags details summary{cursor:pointer}
+.prof{border:1px solid var(--bd);border-radius:8px;padding:12px 14px;margin:16px 0}.prof h2{font-size:15px;margin:0 0 4px}.prof .bar{height:6px;border-radius:3px;background:var(--acc);display:inline-block;vertical-align:middle;margin-right:6px}
+.prof b{display:block;margin-top:10px}.prof li{list-style:none;font-size:13px;margin:3px 0}.prof ul{padding:0;margin:6px 0}.prof .btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.toast{position:fixed;left:50%;bottom:calc(72px + env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);background:var(--fg);color:var(--bg);padding:10px 14px;border-radius:8px;font-size:14px;display:flex;gap:12px;align-items:center;z-index:9;box-shadow:0 4px 16px rgba(0,0,0,.25)}.toast button{background:none;border:0;color:inherit;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;min-height:32px}
 .rk{color:var(--mut);font-variant-numeric:tabular-nums;text-align:right}.nm a{color:var(--acc);font-weight:600;text-decoration:none;word-break:break-all}
 .ds{color:var(--mut);margin:2px 0}.sm{font-size:12px;color:var(--mut)}.fl{display:inline-block;font-size:11px;padding:0 6px;border:1px solid var(--warn);color:var(--warn);border-radius:999px;margin-left:4px}
 .gn{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}.gn small{display:block;font-weight:400;color:var(--mut)}
@@ -30,14 +39,13 @@ svg{display:block}
 .lg i{width:14px;height:3px;border-radius:2px;display:inline-block}
 .chart{position:relative}.chart svg{display:block;max-width:100%;height:auto;overflow:visible}
 .chart .ax{fill:var(--mut);font-size:11px}.chart .gl{stroke:var(--bd);stroke-width:1}
-.chart .lab{fill:var(--fg);font-size:11px}
+.chart .lab{fill:var(--fg);font-size:11px}.chart rect.hit{touch-action:pan-y}
 .tip{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:6px 8px;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,.15);white-space:nowrap;display:none;z-index:2}
 .tip div{display:flex;align-items:center;gap:6px}.tip i{width:10px;height:3px;border-radius:2px;display:inline-block}
 .hist details{margin-top:6px;font-size:12px}.hist table{border-collapse:collapse;margin-top:6px;font-variant-numeric:tabular-nums}
 .hist th,.hist td{border-bottom:1px solid var(--bd);padding:2px 8px;text-align:right}.hist th:first-child,.hist td:first-child{text-align:left}
-.cmp{font-size:12px;color:var(--mut);display:inline-flex;align-items:center;gap:4px;margin-left:8px;cursor:pointer}
-.cmp i{width:10px;height:3px;border-radius:2px;display:inline-block}.empty{color:var(--mut);padding:24px 0}.warn{color:var(--warn)}
-@media (max-width:640px){.row{grid-template-columns:28px 1fr 70px}.sp{display:none}}
+.empty{color:var(--mut);padding:24px 0}.warn{color:var(--warn)}
+@media (max-width:640px){header{padding:14px 16px 6px}h1{font-size:20px}.row{grid-template-columns:24px 1fr 64px;gap:10px}.sp{display:none}.ds{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.nm a{font-size:15px}}
 </style>
 </head>
 <body>
@@ -60,47 +68,126 @@ function spark(daily, days){
   return s;
 }
 
-const SEL = {}, MAXSEL = 5; let CUR = null, RT = null, LASTW = innerWidth;
-addEventListener('resize', () => { clearTimeout(RT); RT = setTimeout(() => { if (CUR && innerWidth !== LASTW) { LASTW = innerWidth; show(CUR); } }, 150); });
-// cor presa ao repositório: o primeiro slot livre na hora em que ele é marcado
-function pick(gid, repo){ const used = new Set(SEL[gid].values()); let k = 0; while (used.has(k)) k++; SEL[gid].set(repo, k); }
-function alertMax(){ const t = document.getElementById('maxmsg'); if (t) { t.hidden = false; setTimeout(() => t.hidden = true, 2500); } }
-const ddmm = iso => iso.slice(8, 10) + '/' + iso.slice(5, 7);
+// ------------------------------------------------------------ perfil local (personalização)
+// Tudo fica no localStorage deste navegador; nada é enviado a servidor algum.
+const PKEY = 'tt_profile_v1', DAY = 86400000;
+const P = (() => {
+  const blank = () => ({ id: (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2)), created: Date.now(), day: Date.now(),
+    t: {}, l: {}, g: {}, liked: {}, hidden: {}, seen: {}, opened: {}, events: 0 });
+  let p; try { p = JSON.parse(localStorage.getItem(PKEY)) || blank(); } catch { p = blank(); }
+  // decaimento: interesses antigos perdem força 3% por dia, como a recência em sistemas de recomendação
+  const days = Math.floor((Date.now() - (p.day || Date.now())) / DAY);
+  if (days > 0) { const f = Math.pow(0.97, days); for (const k of ['t', 'l', 'g']) for (const x in p[k]) p[k][x] *= f; p.day = Date.now(); }
+  const save = () => { try { localStorage.setItem(PKEY, JSON.stringify(p)); } catch {} };
+  const W = { open: 3, compare: 1.5, like: 5, unlike: -5, hide: -6, unhide: 6 };
+  function signal(r, kind){
+    const w = W[kind] || 0, tps = (r.topics || []).slice(0, 8), k = tps.length ? w / Math.sqrt(tps.length) : 0;
+    tps.forEach(t => p.t[t] = (p.t[t] || 0) + k);
+    if (r.language) p.l[r.language] = (p.l[r.language] || 0) + w * 0.5;
+    if (kind === 'open') p.opened[r.repo] = (p.opened[r.repo] || 0) + 1;
+    if (kind === 'like') p.liked[r.repo] = Date.now(); if (kind === 'unlike') delete p.liked[r.repo];
+    if (kind === 'hide') p.hidden[r.repo] = Date.now(); if (kind === 'unhide') delete p.hidden[r.repo];
+    p.events++; save();
+  }
+  function seen(repo){ const x = p.seen[repo] || (p.seen[repo] = { n: 0, last: 0 }); if (Date.now() - x.last > 6 * 3600000) { x.n++; x.last = Date.now(); save(); } }
+  function dwell(gid, sec){ if (sec > 3) { p.g[gid] = Math.min(5, (p.g[gid] || 0) + sec / 60); save(); } }
+  function affinity(r){
+    let a = 0, why = null, best = 0;
+    (r.topics || []).forEach(t => { const v = p.t[t] || 0; a += v; if (v > best) { best = v; why = '#' + t; } });
+    const lv = p.l[r.language] || 0; a += lv; if (lv > best) { best = lv; why = r.language; }
+    a += (p.g[r._g] || 0) * 0.5;
+    return { a, why };
+  }
+  function reset(){ p = blank(); save(); }
+  return { get: () => p, signal, seen, dwell, affinity, reset, save };
+})();
 
-function drawHistory(gid, H){
-  const g = DATA.groups[gid], weeks = DATA.weeks || [];
-  H.appendChild(el('h2', null, `Histórico de estrelas · últimas ${weeks.length} semanas`));
-  H.appendChild(el('div', 'sub', 'Estrelas acumuladas no fim de cada semana (a última ainda está em curso). Marque "comparar" em até 5 repositórios da lista.'));
-  const msg = el('div', 'sub warn', `Máximo de ${MAXSEL} repositórios no gráfico.`); msg.id = 'maxmsg'; msg.hidden = true; H.appendChild(msg);
-  const series = [...SEL[gid].entries()].map(([repo, k]) => ({ r: g.repos.find(x => x.repo === repo), k })).filter(x => x.r && x.r.cumulative);
+// ------------------------------------------------------------ feed "Para você"
+function hash(str){ let h = 2166136261; for (const c of str) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; }
+function forYou(limit = 30){
+  const prof = P.get(), seenRepo = new Map();
+  Object.entries(DATA.groups).forEach(([gid, g]) => g.repos.forEach(r => { if (!seenRepo.has(r.repo)) seenRepo.set(r.repo, Object.assign({}, r, { _g: gid })); }));
+  const all = [...seenRepo.values()].filter(r => !prof.hidden[r.repo]);
+  if (!all.length) return [];
+  const maxG = Math.log1p(Math.max(...all.map(r => r.gained)));
+  const affs = all.map(r => P.affinity(r)), maxA = Math.max(1e-9, ...affs.map(x => Math.abs(x.a)));
+  const cold = prof.events < 3, today = new Date().toISOString().slice(0, 10);
+  all.forEach((r, i) => {
+    const pop = Math.log1p(r.gained) / maxG, aff = affs[i].a / maxA;
+    const sn = (prof.seen[r.repo] || {}).n || 0, fresh = prof.liked[r.repo] ? 0.6 : Math.exp(-sn / 4);
+    r._score = cold ? pop : 0.45 * pop + 0.45 * aff + 0.10 * fresh;
+    r._why = cold ? 'em alta' : (aff > 0.15 && affs[i].why ? `porque você curte ${affs[i].why}` : 'em alta');
+    r._aff = aff;
+  });
+  const ranked = all.slice().sort((a, b) => b._score - a._score), out = [], used = new Set();
+  // exploração: a cada 5 posições, um item popular fora do seu perfil (sorteio estável no dia)
+  const explore = all.filter(r => r._aff <= 0.05).sort((a, b) => (hash(today + a.repo) - hash(today + b.repo)));
+  while (out.length < limit && used.size < all.length) {
+    let pick = null;
+    if (!cold && out.length % 5 === 4) pick = explore.find(r => !used.has(r.repo));
+    if (pick) pick = Object.assign({}, pick, { _why: 'explorando algo novo' });
+    else {
+      // diversidade: evita três seguidos do mesmo grupo
+      const prev = out.slice(-2).map(r => r._g), same = prev.length === 2 && prev[0] === prev[1] ? prev[0] : null;
+      pick = ranked.find(r => !used.has(r.repo) && r._g !== same) || ranked.find(r => !used.has(r.repo));
+    }
+    if (!pick) break; used.add(pick.repo); out.push(pick);
+  }
+  return out;
+}
+
+// ------------------------------------------------------------ estado da página
+const SEL = {}, MAXSEL = 5, MODE = {}; let CUR = null, RT = null, LASTW = innerWidth, T0 = Date.now();
+addEventListener('resize', () => { clearTimeout(RT); RT = setTimeout(() => { if (CUR && innerWidth !== LASTW) { LASTW = innerWidth; show(CUR); } }, 150); });
+addEventListener('visibilitychange', () => { if (document.hidden && CUR) { P.dwell(CUR, (Date.now() - T0) / 1000); T0 = Date.now(); } });
+function pick(key, repo){ const used = new Set(SEL[key].values()); let k = 0; while (used.has(k)) k++; SEL[key].set(repo, k); }
+function toast(text, undo){ document.querySelectorAll('.toast').forEach(t => t.remove());
+  const t = el('div', 'toast'); t.setAttribute('role', 'status'); t.appendChild(el('span', null, text));
+  if (undo) { const b = el('button', null, 'Desfazer'); b.onclick = () => { t.remove(); undo(); }; t.appendChild(b); }
+  document.body.appendChild(t); setTimeout(() => t.remove(), 4000); }
+const ddmm = iso => iso.slice(8, 10) + '/' + iso.slice(5, 7);
+const ns = 'http://www.w3.org/2000/svg', mk = (t, a) => { const e = document.createElementNS(ns, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
+function niceMax(v){ const p = Math.pow(10, Math.floor(Math.log10(v))), f = v / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p; }
+
+// ------------------------------------------------------------ gráfico de histórico
+function drawHistory(key, H, repos){
+  const weeks = DATA.weeks || [], mode = MODE[key] || 'cum';
+  H.appendChild(el('h2', null, `Histórico de estrelas · ${weeks.length} semanas`));
+  const seg = el('div', 'seg'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Modo do gráfico');
+  [['cum', 'Acumulado'], ['week', 'Ganho por semana']].forEach(([v, t]) => { const b = el('button', null, t); b.setAttribute('aria-pressed', mode === v);
+    b.onclick = () => { MODE[key] = v; show(CUR); }; seg.appendChild(b); });
+  H.appendChild(seg);
+  H.appendChild(el('div', 'sub', mode === 'cum'
+    ? 'Total de estrelas no fim de cada semana. Toque em "Comparar" em até 5 repositórios.'
+    : 'Estrelas ganhas em cada semana: bom para comparar projetos de tamanhos muito diferentes.'));
+  const series = [...SEL[key].entries()].map(([repo, k]) => ({ r: repos.find(x => x.repo === repo), k })).filter(x => x.r && x.r.cumulative);
   if (!series.length || !weeks.length) { H.appendChild(el('div', 'empty', 'Nenhum repositório selecionado.')); return; }
+  const val = (r, i) => mode === 'cum' ? r.cumulative[i] : (r.cumulative[i] == null ? null : (r.weekly || [])[i] ?? null);
   const lg = el('div', 'lg');
   series.forEach(({ r, k }) => { const sp = el('span'), i = el('i'); i.style.background = `var(--s${k + 1})`; sp.append(i, document.createTextNode(r.repo)); lg.appendChild(sp); });
   H.appendChild(lg);
-
-  const W = Math.max(300, Math.round(H.clientWidth - 30)), narrow = W < 600, Ht = narrow ? 220 : 300;
+  const W = Math.max(280, Math.round(H.clientWidth - 30)), narrow = W < 600, Ht = narrow ? 220 : 300;
   const m = { l: 44, r: narrow ? 12 : 190, t: 10, b: 26 }, pw = W - m.l - m.r, ph = Ht - m.t - m.b;
-  const short = t => t.length > 22 ? t.slice(0, 21) + '…' : t;
-  const vals = series.flatMap(({ r }) => r.cumulative.filter(v => v != null));
-  const ymax = niceMax(Math.max(1, ...vals)), n = weeks.length;
+  const short = t => t.length > 22 ? t.slice(0, 21) + '…' : t, n = weeks.length;
+  const vals = series.flatMap(({ r }) => weeks.map((_, i) => val(r, i)).filter(v => v != null));
+  const ymax = niceMax(Math.max(1, ...vals));
   const X = i => m.l + (n === 1 ? pw / 2 : i * pw / (n - 1)), Y = v => m.t + ph - v / ymax * ph;
-  const ns = 'http://www.w3.org/2000/svg', mk = (t, a) => { const e = document.createElementNS(ns, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
-  const svg = mk('svg', { viewBox: `0 0 ${W} ${Ht}`, width: W, height: Ht, role: 'img', 'aria-label': 'Gráfico de linhas das estrelas acumuladas por semana' });
+  const svg = mk('svg', { viewBox: `0 0 ${W} ${Ht}`, width: W, height: Ht, role: 'img', 'aria-label': mode === 'cum' ? 'Estrelas acumuladas por semana' : 'Estrelas ganhas por semana' });
   for (let t = 0; t <= 4; t++) { const v = ymax * t / 4, y = Y(v);
     svg.appendChild(mk('line', { x1: m.l, x2: m.l + pw, y1: y, y2: y, class: 'gl' }));
     const tx = mk('text', { x: m.l - 6, y: y + 4, 'text-anchor': 'end', class: 'ax' }); tx.textContent = fmt(v); svg.appendChild(tx); }
   [0, Math.floor((n - 1) / 2), n - 1].forEach(i => { const tx = mk('text', { x: X(i), y: Ht - 6, 'text-anchor': i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle', class: 'ax' }); tx.textContent = ddmm(weeks[i]); svg.appendChild(tx); });
   const ends = [];
   series.forEach(({ r, k }) => {
-    const col = `var(--s${k + 1})`, pts = r.cumulative.map((v, i) => v == null ? null : [X(i), Y(v)]);
+    const col = `var(--s${k + 1})`, pts = weeks.map((_, i) => { const v = val(r, i); return v == null ? null : [X(i), Y(v)]; });
     const d = pts.reduce((acc, p, i) => p ? acc + (acc && pts[i - 1] ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1) : acc, '');
     svg.appendChild(mk('path', { d, fill: 'none', stroke: col, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
-    const last = pts[n - 1]; if (last) { svg.appendChild(mk('circle', { cx: last[0], cy: last[1], r: 4, fill: col, stroke: 'var(--bg)', 'stroke-width': 2 })); ends.push({ y: last[1], r, col }); }
+    const last = pts[n - 1]; if (last) { svg.appendChild(mk('circle', { cx: last[0], cy: last[1], r: 4, fill: col, stroke: 'var(--bg)', 'stroke-width': 2 })); ends.push({ y: last[1], r, v: val(r, n - 1) }); }
   });
   ends.sort((a, b) => a.y - b.y); for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + 14);
-  if (!narrow) ends.forEach(e => { const tx = mk('text', { x: m.l + pw + 10, y: e.y + 4, class: 'lab' }); tx.textContent = `${short(e.r.repo.split('/')[1])} ${fmt(e.r.stars)}`; svg.appendChild(tx); });
+  if (!narrow) ends.forEach(e => { const tx = mk('text', { x: m.l + pw + 10, y: e.y + 4, class: 'lab' }); tx.textContent = `${short(e.r.repo.split('/')[1])} ${mode === 'cum' ? '' : '+'}${fmt(e.v)}`; svg.appendChild(tx); });
   const cross = mk('line', { y1: m.t, y2: m.t + ph, class: 'gl', 'stroke-dasharray': '3 3', visibility: 'hidden' }); svg.appendChild(cross);
-  const hit = mk('rect', { x: m.l, y: m.t, width: pw, height: ph, fill: 'transparent' }); svg.appendChild(hit);
+  const hit = mk('rect', { x: m.l, y: m.t, width: pw, height: ph, fill: 'transparent', class: 'hit' }); svg.appendChild(hit);
   const box = el('div', 'chart'), tip = el('div', 'tip'); box.append(svg, tip); H.appendChild(box);
   const move = ev => { const b = svg.getBoundingClientRect(), x = (ev.clientX - b.left) * W / b.width;
     const i = Math.max(0, Math.min(n - 1, Math.round((x - m.l) / (n === 1 ? 1 : pw / (n - 1)))));
@@ -108,49 +195,96 @@ function drawHistory(gid, H){
     tip.replaceChildren(el('b', null, `semana de ${ddmm(weeks[i])}${i === n - 1 ? ' (em curso)' : ''}`));
     series.forEach(({ r, k }) => { const row = el('div'), sw = el('i'); sw.style.background = `var(--s${k + 1})`; const v = r.cumulative[i], w = r.weekly ? r.weekly[i] : null;
       row.append(sw, document.createTextNode(`${r.repo.split('/')[1]}: ${v == null ? '—' : fmt(v)}${w ? ` (+${fmt(w)})` : ''}`)); tip.appendChild(row); });
-    tip.style.display = 'block'; const px = X(i) * b.width / W; tip.style.left = Math.min(px + 12, b.width - tip.offsetWidth) + 'px'; tip.style.top = '8px'; };
-  hit.addEventListener('pointermove', move); hit.addEventListener('pointerleave', () => { tip.style.display = 'none'; cross.setAttribute('visibility', 'hidden'); });
-
+    tip.style.display = 'block'; const px = X(i) * b.width / W; tip.style.left = Math.max(0, Math.min(px + 12, b.width - tip.offsetWidth)) + 'px'; tip.style.top = '8px'; };
+  hit.addEventListener('pointermove', move); hit.addEventListener('pointerdown', move);
+  hit.addEventListener('pointerleave', () => { tip.style.display = 'none'; cross.setAttribute('visibility', 'hidden'); });
   const det = el('details'); det.appendChild(el('summary', null, 'Ver os números em tabela'));
   const tb = el('table'), hr = el('tr'); hr.appendChild(el('th', null, 'Semana')); series.forEach(({ r }) => hr.appendChild(el('th', null, r.repo))); tb.appendChild(hr);
   weeks.forEach((w, i) => { const tr = el('tr'); tr.appendChild(el('td', null, ddmm(w) + '/' + w.slice(0, 4)));
-    series.forEach(({ r }) => tr.appendChild(el('td', null, r.cumulative[i] == null ? '—' : r.cumulative[i].toLocaleString('pt-BR')))); tb.appendChild(tr); });
+    series.forEach(({ r }) => { const v = val(r, i); tr.appendChild(el('td', null, v == null ? '—' : v.toLocaleString('pt-BR'))); }); tb.appendChild(tr); });
   det.appendChild(tb); H.appendChild(det);
 }
-function niceMax(v){ const p = Math.pow(10, Math.floor(Math.log10(v))), f = v / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p; }
 
-function show(gid){
-  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.g === gid));
-  const g = DATA.groups[gid], L = document.getElementById('list'); L.replaceChildren();
-  L.appendChild(el('div', 'tags', `Tópicos: ${g.topics.join(', ')} · ${g.candidates} candidatos avaliados`));
-  if (!g.repos.length) { L.appendChild(el('div', 'empty', 'Nenhum repositório ganhou estrelas na janela.')); return; }
-  if (!SEL[gid]) SEL[gid] = new Map();
-  if (!SEL[gid].size) g.repos.filter(r => r.cumulative).slice(0, 3).forEach(r => pick(gid, r.repo));
-  const H = el('section', 'hist'); H.setAttribute('aria-label', 'Histórico de estrelas'); L.appendChild(H);
-  drawHistory(gid, H);
-  g.repos.forEach((r, i) => {
+// ------------------------------------------------------------ lista
+let IO = null;
+function observe(node, repo){
+  if (!('IntersectionObserver' in window)) return;
+  if (!IO) IO = new IntersectionObserver(es => es.forEach(e => {
+    const t = e.target; if (e.isIntersecting) t._tm = setTimeout(() => { P.seen(t.dataset.repo); IO.unobserve(t); }, 1000); else clearTimeout(t._tm); }), { threshold: 0.6 });
+  node.dataset.repo = repo; IO.observe(node);
+}
+function renderRows(L, key, repos, opts = {}){
+  repos.forEach((r, i) => {
     const row = el('div', 'row'); row.appendChild(el('div', 'rk', i + 1));
     const c = el('div', 'nm');
-    if (r.url) { const a = el('a', null, r.repo); a.href = r.url; a.target = '_blank'; a.rel = 'noopener'; c.appendChild(a); }
+    if (r.url) { const a = el('a', null, r.repo); a.href = r.url; a.target = '_blank'; a.rel = 'noopener'; a.addEventListener('click', () => P.signal(r, 'open')); c.appendChild(a); }
     else c.appendChild(el('strong', null, r.repo));
     r.flags.forEach(f => c.appendChild(el('span', 'fl', f)));
-    if (r.cumulative) {
-      const lb = el('label', 'cmp'), cb = el('input'); cb.type = 'checkbox'; cb.checked = SEL[gid].has(r.repo);
-      const sw = el('i'); if (cb.checked) sw.style.background = `var(--s${SEL[gid].get(r.repo) + 1})`;
-      cb.onchange = () => { if (cb.checked && SEL[gid].size >= MAXSEL) { cb.checked = false; alertMax(); return; }
-        cb.checked ? pick(gid, r.repo) : SEL[gid].delete(r.repo); show(gid); };
-      lb.append(cb, sw, document.createTextNode('comparar')); c.appendChild(lb);
-    }
+    if (opts.why && r._why) c.appendChild(el('span', 'why', r._why));
     if (r.description) c.appendChild(el('div', 'ds', r.description));
-    c.appendChild(el('div', 'sm', [r.language, `★ ${fmt(r.stars)}`, `forks ${fmt(r.forks)}`, `issues ${fmt(r.issues)}`, `criado ${r.created}`].filter(Boolean).join(' · ')));
+    const meta = [r.language, `★ ${fmt(r.stars)}`, `forks ${fmt(r.forks)}`, `criado ${r.created}`];
+    if (opts.why && DATA.groups[r._g]) meta.push(DATA.groups[r._g].label);
+    c.appendChild(el('div', 'sm', meta.filter(Boolean).join(' · ')));
+    const acts = el('div', 'acts'), prof = P.get();
+    const like = el('button', 'act like', prof.liked[r.repo] ? '♥ Curtido' : '♡ Curtir'); like.setAttribute('aria-pressed', !!prof.liked[r.repo]);
+    like.onclick = () => { const on = !P.get().liked[r.repo]; P.signal(r, on ? 'like' : 'unlike'); like.textContent = on ? '♥ Curtido' : '♡ Curtir'; like.setAttribute('aria-pressed', on); };
+    acts.appendChild(like);
+    if (r.cumulative) {
+      const sel = SEL[key].has(r.repo), cmp = el('button', 'act'); cmp.setAttribute('aria-pressed', sel);
+      if (sel) { const sw = el('i'); sw.style.background = `var(--s${SEL[key].get(r.repo) + 1})`; cmp.appendChild(sw); }
+      cmp.appendChild(document.createTextNode(sel ? 'Comparando' : 'Comparar'));
+      cmp.onclick = () => { if (!sel && SEL[key].size >= MAXSEL) { toast(`Máximo de ${MAXSEL} repositórios no gráfico.`); return; }
+        if (sel) SEL[key].delete(r.repo); else { pick(key, r.repo); P.signal(r, 'compare'); } show(CUR); };
+      acts.appendChild(cmp);
+    }
+    const hide = el('button', 'act', 'Não me interessa');
+    hide.onclick = () => { P.signal(r, 'hide'); SEL[key].delete(r.repo); show(CUR); toast(`${r.repo} ocultado.`, () => { P.signal(r, 'unhide'); show(CUR); }); };
+    acts.appendChild(hide);
+    c.appendChild(acts);
     row.appendChild(c);
     const sp = el('div', 'sp'); sp.appendChild(spark(r.daily, DATA.days)); row.appendChild(sp);
-    const gn = el('div', 'gn', `+${fmt(r.gained)}${r.capped ? '+' : ''}`); gn.appendChild(el('small', null, `${r.growth_pct}% na janela`)); row.appendChild(gn);
-    L.appendChild(row);
+    const gn = el('div', 'gn', `+${fmt(r.gained)}`); gn.appendChild(el('small', null, `${r.growth_pct}% em ${DATA.window_days}d`)); row.appendChild(gn);
+    L.appendChild(row); observe(row, r.repo);
   });
-  history.replaceState(null, '', '#' + gid); CUR = gid;
+}
+function profilePanel(L){
+  const p = P.get(), box = el('section', 'prof'); box.setAttribute('aria-label', 'Seu perfil');
+  box.appendChild(el('h2', null, 'O que esta página sabe sobre você'));
+  box.appendChild(el('div', 'sub', 'Tudo fica salvo só neste navegador (localStorage). Nada é enviado a nenhum servidor. Curtir, abrir, comparar e ocultar repositórios ensinam o feed.'));
+  const top = (o, n) => Object.entries(o).filter(([, v]) => v > 0.05).sort((a, b) => b[1] - a[1]).slice(0, n);
+  const list = (title, rows, pre) => { if (!rows.length) return; box.appendChild(el('b', null, title)); const ul = el('ul'), mx = rows[0][1];
+    rows.forEach(([k, v]) => { const li = el('li'), b = el('span', 'bar'); b.style.width = Math.max(4, 80 * v / mx) + 'px'; li.append(b, document.createTextNode(pre + k)); ul.appendChild(li); }); box.appendChild(ul); };
+  list('Tópicos de interesse', top(p.t, 8), '#'); list('Linguagens', top(p.l, 5), '');
+  const gl = top(p.g, 3).map(([k, v]) => [DATA.groups[k] ? DATA.groups[k].label : k, v]); list('Grupos onde você passa mais tempo', gl, '');
+  box.appendChild(el('div', 'sm', `ID anônimo deste navegador: ${p.id.slice(0, 8)} · ${p.events} interações · ${Object.keys(p.liked).length} curtidos · ${Object.keys(p.hidden).length} ocultos · ${Object.keys(p.seen).length} vistos`));
+  const btns = el('div', 'btns');
+  const exp = el('button', 'act', 'Exportar perfil (JSON)'); exp.onclick = () => { const a = el('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(P.get(), null, 2)], { type: 'application/json' })); a.download = 'topic-trending-perfil.json'; a.click(); };
+  const rst = el('button', 'act', 'Apagar meu perfil'); rst.onclick = () => { const old = JSON.stringify(P.get()); P.reset(); show(CUR); toast('Perfil apagado.', () => { localStorage.setItem(PKEY, old); location.reload(); }); };
+  btns.append(exp, rst); box.appendChild(btns); L.appendChild(box);
 }
 
+function show(key){
+  if (CUR && CUR !== key) { P.dwell(CUR, (Date.now() - T0) / 1000); T0 = Date.now(); }
+  document.querySelectorAll('nav button').forEach(b => { const on = b.dataset.g === key; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); if (on && CUR !== key) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
+  const L = document.getElementById('list'); L.replaceChildren(); CUR = key;
+  const fy = key === 'para-voce', g = fy ? null : DATA.groups[key];
+  const repos = fy ? forYou() : g.repos.filter(r => !P.get().hidden[r.repo]);
+  const head = el('div', 'tags');
+  if (fy) head.textContent = P.get().events < 3
+    ? 'Feed de todos os grupos, por enquanto ordenado só pelo que está em alta. Curta, abra ou oculte repositórios e ele se ajusta a você.'
+    : 'Feed de todos os grupos, ordenado pelo seu perfil e pelo que está em alta. A cada 5 itens, um fica fora do seu perfil para você descobrir coisas novas.';
+  else { const d = el('details'), sm = el('summary', null, `${g.topics.length} tópicos · ${g.candidates} candidatos avaliados`); d.append(sm, document.createTextNode(' ' + g.topics.map(t => '#' + t).join(' '))); head.appendChild(d); }
+  L.appendChild(head);
+  if (!repos.length) { L.appendChild(el('div', 'empty', fy ? 'Nada para mostrar.' : 'Nenhum repositório ganhou estrelas na janela.')); if (fy) profilePanel(L); return; }
+  if (!SEL[key]) SEL[key] = new Map();
+  for (const r of [...SEL[key].keys()]) if (!repos.find(x => x.repo === r)) SEL[key].delete(r);
+  if (!SEL[key].size) repos.filter(r => r.cumulative).slice(0, 3).forEach(r => pick(key, r.repo));
+  const H = el('section', 'hist'); H.setAttribute('aria-label', 'Histórico de estrelas'); L.appendChild(H);
+  drawHistory(key, H, repos);
+  renderRows(L, key, repos, { why: fy });
+  if (fy) profilePanel(L);
+  history.replaceState(null, '', '#' + key);
+}
 function banners(){
   const B = document.getElementById('banners'), st = DATA.status || {ok: true};
   const box = (cls, title, text, link) => { const d = el('div', 'bn ' + cls); d.setAttribute('role', 'status');
@@ -159,21 +293,21 @@ function banners(){
     B.appendChild(d); };
   const when = st.attempted_at ? new Date(st.attempted_at).toLocaleString('pt-BR') : '';
   if (!st.ok) box('err', `A última atualização falhou${when ? ' em ' + when : ''}.`, `Motivo: ${st.message || 'desconhecido'}`, st.run_url);
-  else box('ok', `Última atualização concluída${when ? ' em ' + when : ''}.`, '', null);
   if (DATA.mock) box('mock', 'DADOS NÃO REAIS: página de teste (mockup).', 'Os repositórios, estrelas e gráficos abaixo são fictícios e servem só para testar o layout. Não representam nenhum projeto do GitHub.', null);
 }
-
 (function(){
   banners();
-  const m = document.getElementById('meta');
-  m.textContent = DATA.mock
-    ? `Exemplo fictício · janela de ${DATA.window_days} dias · gerado em ${new Date(DATA.generated_at).toLocaleString('pt-BR')}`
-    : `Estrelas ganhas nos últimos ${DATA.window_days} dias · atualizado em ${new Date(DATA.generated_at).toLocaleString('pt-BR')} · dados em data.json`;
-  if (DATA.partial) m.appendChild(el('span', 'warn', ' · resultado parcial (limite da API)'));
-  const T = document.getElementById('tabs');
-  Object.entries(DATA.groups).forEach(([gid, g]) => { const b = el('button', null, g.label); b.dataset.g = gid; b.onclick = () => show(gid); T.appendChild(b); });
-  const first = Object.keys(DATA.groups)[0], h = location.hash.slice(1);
-  show(DATA.groups[h] ? h : first);
+  const m = document.getElementById('meta'), st = DATA.status || { ok: true };
+  const when = new Date(DATA.generated_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  if (DATA.mock) m.textContent = `Exemplo fictício · janela de ${DATA.window_days} dias · gerado em ${when}`;
+  else { if (st.ok) m.appendChild(el('span', 'stat', '● ')); m.appendChild(document.createTextNode(`Estrelas ganhas em ${DATA.window_days} dias · atualizado ${when}`)); }
+  if (DATA.partial) m.appendChild(el('span', 'warn', ' · resultado parcial'));
+  const T = document.getElementById('tabs'); T.setAttribute('role', 'tablist');
+  const tab = (key, label, cls) => { const b = el('button', cls, label); b.dataset.g = key; b.setAttribute('role', 'tab'); b.onclick = () => show(key); T.appendChild(b); };
+  tab('para-voce', 'Para você', 'fy');
+  Object.entries(DATA.groups).forEach(([gid, g]) => tab(gid, g.label));
+  const h = location.hash.slice(1), first = Object.keys(DATA.groups)[0];
+  show(h === 'para-voce' || DATA.groups[h] ? h : (P.get().events >= 3 ? 'para-voce' : first));
 })();
 </script>
 </body>
