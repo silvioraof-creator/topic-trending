@@ -49,3 +49,7 @@ topics = ["sdr", "software-defined-radio", "rf", "satellite", "cubesat", "aerosp
 [groups.automation-workflows]
 label = "Automation & Workflows"
 topics = ["workflow-automation", "business-process-automation", "task-automation", "social-media-management", "content-publishing", "automation"]
+
+[groups.social-media-scrapers]
+label = "Social Media Scrapers"
+topics = ["social-media-scraper", "instagram-scraper", "tiktok-scraper", "linkedin-scraper", "twitter-scraper", "reddit-scraper", "facebook-scraper"]
