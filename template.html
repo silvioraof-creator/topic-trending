@@ -14,7 +14,7 @@ nav button{flex:0 0 auto;white-space:nowrap;scroll-snap-align:start;min-height:3
 nav button.fy{font-weight:600}nav button.fy:not(.on){border-color:var(--acc);color:var(--acc)}
 nav button.on{background:var(--acc);border-color:var(--acc);color:#fff}
 main{max-width:1100px;margin:auto;padding:8px 16px 40px}.tags{color:var(--mut);font-size:12px;margin:8px 0}
-.row{display:grid;grid-template-columns:32px 1fr 110px 84px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--bd)}
+.row{cursor:pointer;display:grid;grid-template-columns:32px 1fr 110px 84px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--bd)}
 .top{display:flex;align-items:center;gap:4px;min-width:0}.top>a,.top>strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;word-break:normal}.top .fl,.top .why{flex:0 0 auto;margin-left:0}
 .foot{display:flex;align-items:center;gap:8px;margin-top:2px}.foot .sm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .acts{display:flex;gap:4px;flex:0 0 auto}.act{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;min-width:32px;padding:0 8px;border:1px solid var(--bd);border-radius:999px;background:var(--chip);color:var(--mut);font:inherit;font-size:14px;line-height:1;cursor:pointer}
@@ -27,7 +27,7 @@ main{max-width:1100px;margin:auto;padding:8px 16px 40px}.tags{color:var(--mut);f
 .prof b{display:block;margin-top:10px}.prof li{list-style:none;font-size:13px;margin:3px 0}.prof ul{padding:0;margin:6px 0}.prof .btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .toast{position:fixed;left:50%;bottom:calc(72px + env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);background:var(--fg);color:var(--bg);padding:10px 14px;border-radius:8px;font-size:14px;display:flex;gap:12px;align-items:center;z-index:9;box-shadow:0 4px 16px rgba(0,0,0,.25)}.toast button{background:none;border:0;color:inherit;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;min-height:32px}
 .rk{color:var(--mut);font-variant-numeric:tabular-nums;text-align:right}.nm{min-width:0}.nm a{color:var(--acc);font-weight:600;text-decoration:none;word-break:break-all}
-.ds{color:var(--mut);margin:1px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sm{font-size:12px;color:var(--mut)}.fl{display:inline-block;font-size:11px;padding:0 6px;border:1px solid var(--warn);color:var(--warn);border-radius:999px;margin-left:4px}
+.ds{color:var(--mut);margin:1px 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.sm{font-size:12px;color:var(--mut)}.fl{display:inline-block;font-size:11px;padding:0 6px;border:1px solid var(--warn);color:var(--warn);border-radius:999px;margin-left:4px}
 .gn{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}.gn small{display:block;font-weight:400;color:var(--mut);white-space:nowrap}
 svg{display:block}
 #banners{max-width:1100px;margin:auto;padding:0 16px}
@@ -35,6 +35,7 @@ svg{display:block}
 .bn b{display:block;margin-bottom:2px}.bn a{color:inherit}
 .bn.mock{border-color:var(--warn);color:var(--warn);background:color-mix(in srgb,var(--warn) 10%,transparent)}
 .bn.err{border-color:var(--err);color:var(--err);background:color-mix(in srgb,var(--err) 10%,transparent)}
+.st-tag{display:inline-block;vertical-align:middle;font-size:11px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;padding:1px 7px;border-radius:999px;margin-left:6px;color:#fff;white-space:nowrap}.st-tag.mock{background:var(--warn)}.st-tag.stale{background:var(--err)}h1{display:flex;flex-wrap:wrap;align-items:center;gap:6px}h1 .st-tag{font-size:12px;padding:2px 8px;margin:0}.dh .st-tag{margin:0;flex:none}.row .st-tag{font-size:10px;padding:0 6px;margin:0;flex:none}
 .bn.ok{border-color:var(--bar);color:var(--bar)}
 .hist{border:1px solid var(--bd);border-radius:8px;padding:12px 14px;margin:10px 0 6px}
 .hist h2{font-size:15px;margin:0}.hist .sub{color:var(--mut);font-size:12px;margin:2px 0 8px}
@@ -49,6 +50,20 @@ svg{display:block}
 .hist th,.hist td{border-bottom:1px solid var(--bd);padding:2px 8px;text-align:right}.hist th:first-child,.hist td:first-child{text-align:left}
 .empty{color:var(--mut);padding:24px 0}.warn{color:var(--warn)}
 @media (max-width:640px){header{padding:14px 16px 6px}h1{font-size:20px}.row{grid-template-columns:22px 1fr 58px;gap:8px;padding:7px 0}.sp{display:none}.nm a{font-size:14px}.ds{font-size:13px}.gn{font-size:14px}.gn small{font-size:11px}.fl,.why{font-size:10px}.gn small .wd{display:none}.why{max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
+.row:hover{background:var(--chip)}
+dialog.det{width:min(880px,calc(100% - 32px));max-height:calc(100dvh - 32px);padding:0;border:1px solid var(--bd);border-radius:12px;background:var(--bg);color:var(--fg);overflow:hidden}
+dialog.det::backdrop{background:rgba(0,0,0,.45)}dialog.det[open]{display:flex;flex-direction:column}
+.dh{display:flex;align-items:center;gap:8px;padding:10px 12px 10px 16px;border-bottom:1px solid var(--bd);position:sticky;top:0;background:var(--bg)}
+.dh h2{margin:0;font-size:16px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.db{overflow:auto;padding:12px 16px 20px;-webkit-overflow-scrolling:touch}.db>p{margin:0 0 8px}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;margin:10px 0}.kpi div{border:1px solid var(--bd);border-radius:8px;padding:6px 10px}
+.kpi b{display:block;font-size:17px;font-variant-numeric:tabular-nums}.kpi span{font-size:12px;color:var(--mut)}
+.tps{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}.tps span{font-size:12px;padding:1px 8px;border-radius:999px;background:var(--chip);border:1px solid var(--bd)}
+.dd{display:flex;gap:4px;align-items:flex-end;height:90px;margin:8px 0 2px}.dd div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font-size:11px;color:var(--mut)}
+.dd i{display:block;width:100%;max-width:36px;background:var(--bar);border-radius:3px 3px 0 0;min-height:2px}.dd small{font-variant-numeric:tabular-nums}
+.db h3{font-size:14px;margin:16px 0 4px}.rd{width:100%;height:70vh;border:1px solid var(--bd);border-radius:8px;background:var(--bg)}
+.gh{display:inline-flex;align-items:center;gap:6px;margin-top:12px;min-height:40px;padding:0 16px;border:1px solid var(--bd);border-radius:8px;color:var(--fg);text-decoration:none;font-weight:600}
+@media (max-width:640px){dialog.det{width:100%;max-width:100%;height:100dvh;max-height:100dvh;margin:0;border:0;border-radius:0}.rd{height:75vh}}
 </style>
 </head>
 <body>
@@ -82,7 +97,7 @@ const P = (() => {
   const days = Math.floor((Date.now() - (p.day || Date.now())) / DAY);
   if (days > 0) { const f = Math.pow(0.97, days); for (const k of ['t', 'l', 'g']) for (const x in p[k]) p[k][x] *= f; p.day = Date.now(); }
   const save = () => { try { localStorage.setItem(PKEY, JSON.stringify(p)); } catch {} };
-  const W = { open: 3, compare: 1.5, like: 5, unlike: -5, hide: -6, unhide: 6 };
+  const W = { open: 3, gh: 2, compare: 1.5, like: 5, unlike: -5, hide: -6, unhide: 6 };
   function signal(r, kind){
     const w = W[kind] || 0, tps = (r.topics || []).slice(0, 8), k = tps.length ? w / Math.sqrt(tps.length) : 0;
     tps.forEach(t => p.t[t] = (p.t[t] || 0) + k);
@@ -158,7 +173,7 @@ function drawHistory(key, H, repos){
   H.appendChild(el('h2', null, `Histórico de estrelas · ${weeks.length} semanas`));
   const seg = el('div', 'seg'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Modo do gráfico');
   [['cum', 'Acumulado'], ['week', 'Ganho por semana']].forEach(([v, t]) => { const b = el('button', null, t); b.setAttribute('aria-pressed', mode === v);
-    b.onclick = () => { MODE[key] = v; show(CUR); }; seg.appendChild(b); });
+    b.onclick = () => { MODE[key] = v; if (key.startsWith('det:')) { H.replaceChildren(); drawHistory(key, H, repos); } else show(CUR); }; seg.appendChild(b); });
   H.appendChild(seg);
   H.appendChild(el('div', 'sub', mode === 'cum'
     ? 'Total de estrelas no fim de cada semana. Toque em ⇄ em até 5 repositórios para comparar.'
@@ -220,15 +235,15 @@ function renderRows(L, key, repos, opts = {}){
   repos.forEach((r, i) => {
     const row = el('div', 'row'); row.appendChild(el('div', 'rk', i + 1));
     const c = el('div', 'nm'), top = el('div', 'top');
-    if (r.url) { const a = el('a', null, r.repo); a.href = r.url; a.target = '_blank'; a.rel = 'noopener'; a.title = r.repo; a.addEventListener('click', () => P.signal(r, 'open')); top.appendChild(a); }
-    else { const st = el('strong', null, r.repo); st.title = r.repo; top.appendChild(st); }
+    const a = el('a', null, r.repo); a.href = `#${key}~${r.repo}`; a.title = r.repo;
+    a.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); openDetail(r); }); top.appendChild(a);
     r.flags.forEach(f => top.appendChild(el('span', 'fl', f)));
     if (opts.why && r._why) { const w = el('span', 'why', r._why); w.title = r._why; top.appendChild(w); }
     c.appendChild(top);
     if (r.description) { const ds = el('div', 'ds', r.description); ds.title = r.description; c.appendChild(ds); }
     const meta = [r.language, `★ ${fmt(r.stars)}`, `${fmt(r.forks)} forks`, `criado ${r.created}`];
     if (opts.why && DATA.groups[r._g]) meta.splice(1, 0, DATA.groups[r._g].label);
-    const foot = el('div', 'foot'); foot.appendChild(el('div', 'sm', meta.filter(Boolean).join(' · ')));
+    const foot = el('div', 'foot'); const rt = stateTags(true)[0]; if (rt) foot.appendChild(rt); foot.appendChild(el('div', 'sm', meta.filter(Boolean).join(' · ')));
     const acts = el('div', 'acts'), prof = P.get();
     const btn = (cls, icon, label, pressed) => { const b = el('button', 'act ic ' + cls); b.title = label; b.setAttribute('aria-label', label);
       if (pressed != null) b.setAttribute('aria-pressed', pressed); b.appendChild(el('span', null, icon)); b.firstChild.setAttribute('aria-hidden', 'true'); return b; };
@@ -250,6 +265,7 @@ function renderRows(L, key, repos, opts = {}){
     row.appendChild(c);
     const sp = el('div', 'sp'); sp.appendChild(spark(r.daily, DATA.days)); row.appendChild(sp);
     const gn = el('div', 'gn', `+${fmt(r.gained)}`); const sm = el('small', null, `${r.growth_pct}%`); sm.appendChild(el('span', 'wd', ` em ${DATA.window_days}d`)); gn.appendChild(sm); row.appendChild(gn);
+    row.addEventListener('click', ev => { if (!ev.target.closest('button,a')) openDetail(r); });
     L.appendChild(row); observe(row, r.repo);
   });
 }
@@ -267,6 +283,44 @@ function profilePanel(L){
   const exp = el('button', 'act', 'Exportar perfil (JSON)'); exp.onclick = () => { const a = el('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(P.get(), null, 2)], { type: 'application/json' })); a.download = 'topic-trending-perfil.json'; a.click(); };
   const rst = el('button', 'act', 'Apagar meu perfil'); rst.onclick = () => { const old = JSON.stringify(P.get()); P.reset(); show(CUR); toast('Perfil apagado.', () => { localStorage.setItem(PKEY, old); location.reload(); }); };
   btns.append(exp, rst); box.appendChild(btns); L.appendChild(box);
+}
+
+// ------------------------------------------------------------ ficha do repositório (dados já coletados + README)
+let DLG = null, PUSHED = false;
+function closeDetail(){ if (DLG && DLG.open) DLG.close(); }
+addEventListener('popstate', () => { PUSHED = false; closeDetail(); });
+function openDetail(r){
+  P.signal(r, 'open');
+  if (!DLG) { DLG = el('dialog', 'det'); document.body.appendChild(DLG);
+    DLG.addEventListener('close', () => { if (PUSHED) { PUSHED = false; history.back(); } document.body.style.overflow = ''; });
+    DLG.addEventListener('click', ev => { if (ev.target === DLG) closeDetail(); }); }
+  DLG.replaceChildren(); DLG.setAttribute('aria-label', r.repo);
+  const h = el('div', 'dh'), x = el('button', 'act ic', '✕'); x.setAttribute('aria-label', 'Fechar'); x.onclick = closeDetail;
+  h.append(el('h2', null, r.repo), ...stateTags(true), x); DLG.appendChild(h);
+  const b = el('div', 'db'); DLG.appendChild(b);
+  if (DATA.mock) b.appendChild(el('p', 'warn', 'DADOS NÃO REAIS: repositório fictício da página de teste.'));
+  if (r.description) b.appendChild(el('p', null, r.description));
+  const tags = el('div', 'tps'); r.flags.forEach(f => tags.appendChild(el('span', 'fl', f))); if (r._why) tags.appendChild(el('span', 'why', r._why));
+  if (tags.childNodes.length) b.appendChild(tags);
+  const kpi = el('div', 'kpi'), k = (v, l) => { const d = el('div'); d.append(el('b', null, v), el('span', null, l)); kpi.appendChild(d); };
+  k(`+${fmt(r.gained)}`, `estrelas em ${DATA.window_days} dias`); k(`${r.growth_pct}%`, 'crescimento na janela'); k(`★ ${fmt(r.stars)}`, 'estrelas no total');
+  k(fmt(r.forks), 'forks'); k(fmt(r.issues), 'issues abertas'); if (r.language) k(r.language, 'linguagem'); k(r.created, 'criado em');
+  b.appendChild(kpi);
+  if (r.topics && r.topics.length) { const t = el('div', 'tps'); r.topics.forEach(x => t.appendChild(el('span', null, '#' + x))); b.appendChild(t); }
+  b.appendChild(el('h3', null, `Estrelas por dia · últimos ${DATA.window_days} dias`));
+  const dd = el('div', 'dd'), mx = Math.max(1, ...r.daily);
+  r.daily.forEach((v, i) => { const c = el('div'), bar = el('i'); bar.style.height = Math.max(2, v / mx * 64) + 'px'; bar.title = `${DATA.days[i]}: +${v}`;
+    c.append(el('small', null, fmt(v)), bar, el('span', null, ddmm(DATA.days[i]))); dd.appendChild(c); });
+  b.appendChild(dd);
+  if (r.cumulative) { const key = 'det:' + r.repo; SEL[key] = new Map([[r.repo, SEL[CUR] && SEL[CUR].has(r.repo) ? SEL[CUR].get(r.repo) : 0]]);
+    const H = el('section', 'hist'); b.appendChild(H); requestAnimationFrame(() => drawHistory(key, H, [r])); }
+  b.appendChild(el('h3', null, 'README'));
+  if (r.readme) { const f = el('iframe', 'rd'); f.title = `README de ${r.repo}`; f.loading = 'lazy';
+    f.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox'); f.setAttribute('referrerpolicy', 'no-referrer'); f.src = r.readme; b.appendChild(f); }
+  else b.appendChild(el('p', 'sm', 'Este repositório não tem README, ou ele não pôde ser coletado.'));
+  if (r.url) { const g = el('a', 'gh', 'Abrir no GitHub ↗'); g.href = r.url; g.target = '_blank'; g.rel = 'noopener'; g.onclick = () => P.signal(r, 'gh'); b.appendChild(g); }
+  if (!DLG.open) { history.pushState({ det: r.repo }, '', `#${CUR}~${r.repo}`); PUSHED = true; document.body.style.overflow = 'hidden'; DLG.showModal(); }
+  b.scrollTop = 0;
 }
 
 function show(key){
@@ -289,7 +343,22 @@ function show(key){
   drawHistory(key, H, repos);
   renderRows(L, key, repos, { why: fy });
   if (fy) profilePanel(L);
-  history.replaceState(null, '', '#' + key);
+  if (!(DLG && DLG.open)) history.replaceState(null, '', '#' + key);
+}
+// Estado dos dados: fictício (mock) e/ou desatualizado (coleta falhou ou dados com mais de STALE_H horas).
+// A idade é medida no navegador de quem abre a página, então pega também o caso em que o workflow parou de rodar.
+const STALE_H = 30;
+const AGE_H = (Date.now() - new Date(DATA.generated_at).getTime()) / 36e5;
+const STATE = { mock: !!DATA.mock, failed: !(DATA.status || { ok: true }).ok, stale: AGE_H > STALE_H };
+function ageTxt(h){ return h < 48 ? `${Math.round(h)} h` : `${Math.floor(h / 24)} dias`; }
+function stateTags(compact){
+  const out = [], t = (cls, txt, tip) => { const s = el('span', 'st-tag ' + cls, txt); s.title = tip; out.push(s); };
+  if (STATE.mock) t('mock', compact ? 'fictício' : 'Dados fictícios', 'Página de teste: repositórios e números inventados.');
+  if (STATE.failed || STATE.stale) {
+    const tip = (STATE.failed ? 'A última atualização falhou. ' : '') + `Dados de ${ageTxt(AGE_H)} atrás.`;
+    t('stale', compact ? 'desatualizado' : (STATE.stale ? `Desatualizado · ${ageTxt(AGE_H)}` : 'Desatualizado'), tip);
+  }
+  return out;
 }
 function banners(){
   const B = document.getElementById('banners'), st = DATA.status || {ok: true};
@@ -299,10 +368,12 @@ function banners(){
     B.appendChild(d); };
   const when = st.attempted_at ? new Date(st.attempted_at).toLocaleString('pt-BR') : '';
   if (!st.ok) box('err', `A última atualização falhou${when ? ' em ' + when : ''}.`, `Motivo: ${st.message || 'desconhecido'}`, st.run_url);
+  if (STATE.stale && st.ok && !DATA.mock) box('err', `Dados desatualizados: a última coleta foi há ${ageTxt(AGE_H)}.`, 'A atualização é diária; o workflow pode ter parado (o GitHub desativa o cron após 60 dias sem atividade no repositório).', null);
   if (DATA.mock) box('mock', 'DADOS NÃO REAIS: página de teste (mockup).', 'Os repositórios, estrelas e gráficos abaixo são fictícios e servem só para testar o layout. Não representam nenhum projeto do GitHub.', null);
 }
 (function(){
   banners();
+  document.querySelector('header h1').append(...stateTags(false));
   const m = document.getElementById('meta'), st = DATA.status || { ok: true };
   const when = new Date(DATA.generated_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   if (DATA.mock) m.textContent = `Exemplo fictício · janela de ${DATA.window_days} dias · gerado em ${when}`;
@@ -312,8 +383,9 @@ function banners(){
   const tab = (key, label, cls) => { const b = el('button', cls, label); b.dataset.g = key; b.setAttribute('role', 'tab'); b.onclick = () => show(key); T.appendChild(b); };
   tab('para-voce', 'Para você', 'fy');
   Object.entries(DATA.groups).forEach(([gid, g]) => tab(gid, g.label));
-  const h = location.hash.slice(1), first = Object.keys(DATA.groups)[0];
+  const [h, dr] = decodeURIComponent(location.hash.slice(1)).split('~'), first = Object.keys(DATA.groups)[0];
   show(h === 'para-voce' || DATA.groups[h] ? h : (P.get().events >= 3 ? 'para-voce' : first));
+  if (dr) { const r = Object.values(DATA.groups).flatMap(g => g.repos).find(x => x.repo === dr); if (r) { history.replaceState(null, '', '#' + CUR); openDetail(r); } }
 })();
 </script>
 </body>
