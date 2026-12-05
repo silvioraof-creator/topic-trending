@@ -34,3 +34,6 @@ Ranking diário de repositórios do GitHub por tópico, medido pelas estrelas ga
 
 ## Commits
 - Autor: `silvioraof-creator <silvioraof-creator@users.noreply.github.com>`. Não incluir `Co-Authored-By` nem `Claude-Session` do Claude: o dono pediu que o Claude não apareça em Contributors, e o histórico foi reescrito em 2026-12-04 para tirá-lo.
+
+## Comunicação
+- Sempre que abrir, atualizar ou mencionar um PR, inclua o link completo (ex.: https://github.com/silvioraof-creator/topic-trending/pull/N). Pedido do dono em 2026-12-05.
