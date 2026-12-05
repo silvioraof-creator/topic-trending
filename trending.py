@@ -96,14 +96,15 @@ def search(q: str, n: int, token: str) -> list[dict]:
 REST = "https://api.github.com"
 
 
-def rest_get(path: str, token: str, retries: int = 4) -> tuple[object, str]:
-    """GET na REST. Devolve (json, cabeçalho Link). HTTPError 403/404 sobe para quem chamou."""
+def rest_get(path: str, token: str, retries: int = 4, accept: str = "application/vnd.github+json") -> tuple[object, str]:
+    """GET na REST. Devolve (json, cabeçalho Link), ou (texto, Link) se `accept` não for JSON.
+    HTTPError 403/404 sobe para quem chamou."""
     for attempt in range(retries):
         req = urllib.request.Request(
             path if path.startswith("http") else REST + path,
             headers={
                 "Authorization": f"bearer {token}",
-                "Accept": "application/vnd.github+json",
+                "Accept": accept,
                 "User-Agent": "topic-trending",
             },
         )
@@ -113,7 +114,8 @@ def rest_get(path: str, token: str, retries: int = 4) -> tuple[object, str]:
                 rem = r.headers.get("x-ratelimit-remaining")
                 if rem is not None:
                     STATE["remaining"] = int(rem)
-                return json.load(r), r.headers.get("link") or ""
+                body = json.load(r) if accept.endswith("json") else r.read().decode("utf-8", errors="replace")
+                return body, r.headers.get("link") or ""
         except urllib.error.HTTPError as e:
             limited = e.code == 429 or (e.code == 403 and e.headers.get("x-ratelimit-remaining") == "0")
             if (limited or e.code in (502, 503, 504)) and attempt < retries - 1:
@@ -206,6 +208,81 @@ def fetch_history(repos: list[str], since: datetime, token: str, workers: int = 
     return out, partial
 
 
+README_MAX = 400_000  # bytes de HTML por README; acima disso corta e avisa
+
+
+def readme_file(repo: str) -> str:
+    return "readme/" + repo.replace("/", "__") + ".html"
+
+
+def _absolutize(html_body: str, repo: str) -> str:
+    """Torna absolutos os caminhos relativos de imagens e links; âncoras (#x) continuam na própria página."""
+    raw = f"https://raw.githubusercontent.com/{repo}/HEAD/"
+    blob = f"https://github.com/{repo}/blob/HEAD/"
+
+    def fix(m: re.Match) -> str:
+        attr, q, url = m.group(1), m.group(2), m.group(3)
+        if re.match(r"^(?:[a-z][a-z0-9+.-]*:|//)", url, re.I):
+            return m.group(0)
+        if url.startswith("#"):
+            return f'{attr}={q}{url}{q} target="_self"' if attr == "href" else m.group(0)
+        base = raw if attr == "src" else blob
+        return f"{attr}={q}{base}{re.sub(r'^(?:\./)+|^/', '', url)}{q}"
+
+    return re.sub(r"\b(src|href)=([\"'])([^\"']*)\2", fix, html_body)
+
+
+README_PAGE = """<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: data:; media-src https:; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<base target="_blank">
+<title>README: __REPO__</title>
+<style>
+:root{color-scheme:light dark;--fg:#1f2328;--mut:#656d76;--bd:#d0d7de;--code:#f6f8fa;--acc:#0969da}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--mut:#8d96a0;--bd:#30363d;--code:#161b22;--acc:#4493f8}}
+body{margin:0;padding:16px;font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;color:var(--fg);background:transparent;word-wrap:break-word}
+a{color:var(--acc)}img,video{max-width:100%;height:auto}h1,h2{border-bottom:1px solid var(--bd);padding-bottom:.3em}
+h1{font-size:1.6em}h2{font-size:1.3em}pre,code{font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code);border-radius:6px}
+code{padding:.15em .35em}pre{padding:12px;overflow:auto}pre code{padding:0;background:none}
+table{border-collapse:collapse;display:block;overflow:auto;max-width:100%}th,td{border:1px solid var(--bd);padding:4px 10px}
+blockquote{margin:0;padding:0 1em;color:var(--mut);border-left:.25em solid var(--bd)}.anchor,.octicon{display:none}
+details summary{cursor:pointer}hr{border:0;border-top:1px solid var(--bd)}.cut{color:var(--mut);font-style:italic}
+</style></head><body>
+__BODY__
+</body></html>
+"""
+
+
+def fetch_readmes(repos: list[str], token: str, workers: int = 6) -> dict[str, str]:
+    """README renderizado pelo GitHub (já sanitizado) de cada repositório, como página HTML independente."""
+    from concurrent.futures import ThreadPoolExecutor
+    import html as _html
+
+    def one(repo: str):
+        try:
+            body, _ = rest_get(f"/repos/{repo}/readme", token, accept="application/vnd.github.html")
+        except urllib.error.HTTPError as e:
+            return repo, None, e.code
+        except Exception as e:
+            return repo, None, type(e).__name__
+        if len(body) > README_MAX:
+            body = body[:README_MAX] + '<p class="cut">README cortado: muito longo. Veja a versão completa no GitHub.</p>'
+        page = README_PAGE.replace("__REPO__", _html.escape(repo)).replace("__BODY__", _absolutize(body, repo))
+        return repo, page, None
+
+    out, errs = {}, {}
+    with ThreadPoolExecutor(workers) as ex:
+        for repo, page, err in ex.map(one, repos):
+            if page:
+                out[repo] = page
+            else:
+                errs[repo] = err
+    missing = sum(1 for e in errs.values() if e == 404)
+    print(f"READMEs: {len(out)} coletados, {missing} sem README, {len(errs) - missing} com erro", file=sys.stderr)
+    return out
+
+
 # ---------------------------------------------------------------- lógica
 def collect(cfg: dict, token: str, now: datetime) -> dict:
     window = cfg["window_days"]
@@ -295,7 +372,14 @@ def collect(cfg: dict, token: str, now: datetime) -> dict:
             "repos": rows[: cfg["top_n"]],
         }
 
+    shown = sorted({r["repo"] for g in groups_out.values() for r in g["repos"]})
+    readmes = fetch_readmes(shown, token) if shown else {}
+    for g in groups_out.values():
+        for r in g["repos"]:
+            r["readme"] = readme_file(r["repo"]) if r["repo"] in readmes else None
+
     return {
+        "_readmes": readmes,
         "generated_at": now.isoformat(timespec="minutes"),
         "window_days": window,
         "days": days,
@@ -310,6 +394,11 @@ def collect(cfg: dict, token: str, now: datetime) -> dict:
 # ---------------------------------------------------------------- saída
 def render(data: dict, out: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
+    readmes = data.pop("_readmes", None) or {}
+    if readmes:
+        (out / "readme").mkdir(exist_ok=True)
+        for repo, page in readmes.items():
+            (out / readme_file(repo)).write_text(page, encoding="utf-8")
     payload = json.dumps(data, ensure_ascii=False)
     (out / "data.json").write_text(payload, encoding="utf-8")
     tpl = (ROOT / "template.html").read_text(encoding="utf-8")
@@ -362,10 +451,15 @@ def mock_data(cfg: dict, now: datetime) -> dict:
                 "weekly": weekly,
                 "cumulative": cum,
                 "flags": ["exemplo"],
+                "readme": readme_file("exemplo/readme"),
             })
         rows.sort(key=lambda x: -x["gained"])
         groups[gid] = {"label": g["label"], "topics": g["topics"], "candidates": len(rows), "repos": rows}
+    fake = ("<h1>README fictício</h1><p><strong>DADOS NÃO REAIS.</strong> Este README é um exemplo gerado para testar a "
+            "página. Nenhum repositório real tem este conteúdo.</p><h2 id=\"instalacao\">Instalação</h2><pre><code>pip install exemplo</code></pre>"
+            "<ul><li>Item de lista</li><li>Outro item</li></ul><p><a href=\"#instalacao\" target=\"_self\">Âncora interna</a></p>")
     return {
+        "_readmes": {"exemplo/readme": README_PAGE.replace("__REPO__", "exemplo").replace("__BODY__", fake)},
         "generated_at": now.isoformat(timespec="minutes"),
         "window_days": window,
         "days": [(now - timedelta(days=window - 1 - i)).date().isoformat() for i in range(window)],
