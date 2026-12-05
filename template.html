@@ -35,6 +35,7 @@ svg{display:block}
 .bn b{display:block;margin-bottom:2px}.bn a{color:inherit}
 .bn.mock{border-color:var(--warn);color:var(--warn);background:color-mix(in srgb,var(--warn) 10%,transparent)}
 .bn.err{border-color:var(--err);color:var(--err);background:color-mix(in srgb,var(--err) 10%,transparent)}
+.st-tag{display:inline-block;vertical-align:middle;font-size:11px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;padding:1px 7px;border-radius:999px;margin-left:6px;color:#fff;white-space:nowrap}.st-tag.mock{background:var(--warn)}.st-tag.stale{background:var(--err)}h1{display:flex;flex-wrap:wrap;align-items:center;gap:6px}h1 .st-tag{font-size:12px;padding:2px 8px;margin:0}.dh .st-tag{margin:0;flex:none}.row .st-tag{font-size:10px;padding:0 6px;margin:0;flex:none}
 .bn.ok{border-color:var(--bar);color:var(--bar)}
 .hist{border:1px solid var(--bd);border-radius:8px;padding:12px 14px;margin:10px 0 6px}
 .hist h2{font-size:15px;margin:0}.hist .sub{color:var(--mut);font-size:12px;margin:2px 0 8px}
@@ -242,7 +243,7 @@ function renderRows(L, key, repos, opts = {}){
     if (r.description) { const ds = el('div', 'ds', r.description); ds.title = r.description; c.appendChild(ds); }
     const meta = [r.language, `★ ${fmt(r.stars)}`, `${fmt(r.forks)} forks`, `criado ${r.created}`];
     if (opts.why && DATA.groups[r._g]) meta.splice(1, 0, DATA.groups[r._g].label);
-    const foot = el('div', 'foot'); foot.appendChild(el('div', 'sm', meta.filter(Boolean).join(' · ')));
+    const foot = el('div', 'foot'); const rt = stateTags(true)[0]; if (rt) foot.appendChild(rt); foot.appendChild(el('div', 'sm', meta.filter(Boolean).join(' · ')));
     const acts = el('div', 'acts'), prof = P.get();
     const btn = (cls, icon, label, pressed) => { const b = el('button', 'act ic ' + cls); b.title = label; b.setAttribute('aria-label', label);
       if (pressed != null) b.setAttribute('aria-pressed', pressed); b.appendChild(el('span', null, icon)); b.firstChild.setAttribute('aria-hidden', 'true'); return b; };
@@ -295,7 +296,7 @@ function openDetail(r){
     DLG.addEventListener('click', ev => { if (ev.target === DLG) closeDetail(); }); }
   DLG.replaceChildren(); DLG.setAttribute('aria-label', r.repo);
   const h = el('div', 'dh'), x = el('button', 'act ic', '✕'); x.setAttribute('aria-label', 'Fechar'); x.onclick = closeDetail;
-  h.append(el('h2', null, r.repo), x); DLG.appendChild(h);
+  h.append(el('h2', null, r.repo), ...stateTags(true), x); DLG.appendChild(h);
   const b = el('div', 'db'); DLG.appendChild(b);
   if (DATA.mock) b.appendChild(el('p', 'warn', 'DADOS NÃO REAIS: repositório fictício da página de teste.'));
   if (r.description) b.appendChild(el('p', null, r.description));
@@ -344,6 +345,21 @@ function show(key){
   if (fy) profilePanel(L);
   if (!(DLG && DLG.open)) history.replaceState(null, '', '#' + key);
 }
+// Estado dos dados: fictício (mock) e/ou desatualizado (coleta falhou ou dados com mais de STALE_H horas).
+// A idade é medida no navegador de quem abre a página, então pega também o caso em que o workflow parou de rodar.
+const STALE_H = 30;
+const AGE_H = (Date.now() - new Date(DATA.generated_at).getTime()) / 36e5;
+const STATE = { mock: !!DATA.mock, failed: !(DATA.status || { ok: true }).ok, stale: AGE_H > STALE_H };
+function ageTxt(h){ return h < 48 ? `${Math.round(h)} h` : `${Math.floor(h / 24)} dias`; }
+function stateTags(compact){
+  const out = [], t = (cls, txt, tip) => { const s = el('span', 'st-tag ' + cls, txt); s.title = tip; out.push(s); };
+  if (STATE.mock) t('mock', compact ? 'fictício' : 'Dados fictícios', 'Página de teste: repositórios e números inventados.');
+  if (STATE.failed || STATE.stale) {
+    const tip = (STATE.failed ? 'A última atualização falhou. ' : '') + `Dados de ${ageTxt(AGE_H)} atrás.`;
+    t('stale', compact ? 'desatualizado' : (STATE.stale ? `Desatualizado · ${ageTxt(AGE_H)}` : 'Desatualizado'), tip);
+  }
+  return out;
+}
 function banners(){
   const B = document.getElementById('banners'), st = DATA.status || {ok: true};
   const box = (cls, title, text, link) => { const d = el('div', 'bn ' + cls); d.setAttribute('role', 'status');
@@ -352,10 +368,12 @@ function banners(){
     B.appendChild(d); };
   const when = st.attempted_at ? new Date(st.attempted_at).toLocaleString('pt-BR') : '';
   if (!st.ok) box('err', `A última atualização falhou${when ? ' em ' + when : ''}.`, `Motivo: ${st.message || 'desconhecido'}`, st.run_url);
+  if (STATE.stale && st.ok && !DATA.mock) box('err', `Dados desatualizados: a última coleta foi há ${ageTxt(AGE_H)}.`, 'A atualização é diária; o workflow pode ter parado (o GitHub desativa o cron após 60 dias sem atividade no repositório).', null);
   if (DATA.mock) box('mock', 'DADOS NÃO REAIS: página de teste (mockup).', 'Os repositórios, estrelas e gráficos abaixo são fictícios e servem só para testar o layout. Não representam nenhum projeto do GitHub.', null);
 }
 (function(){
   banners();
+  document.querySelector('header h1').append(...stateTags(false));
   const m = document.getElementById('meta'), st = DATA.status || { ok: true };
   const when = new Date(DATA.generated_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   if (DATA.mock) m.textContent = `Exemplo fictício · janela de ${DATA.window_days} dias · gerado em ${when}`;
