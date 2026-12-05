@@ -18,6 +18,26 @@ topics = ["llm", "large-language-models", "generative-ai"]
 label = "Agentes de IA / MCP"
 topics = ["ai-agents", "agents", "mcp", "model-context-protocol"]
 
+[groups.startups-automacao]
+label = "Startups de IA / Automação"
+topics = ["ai-startup", "automation", "workflow-automation", "process-automation", "ai-tools", "productivity"]
+
+[groups.plataformas-self-hosted]
+label = "Plataformas de IA self-hosted"
+topics = ["open-webui", "self-hosted", "local-llm", "llm", "chat-ui", "private-ai"]
+
+[groups.academico-papers]
+label = "IA acadêmica / Papers"
+topics = ["research-assistant", "academic-writing", "scientific-writing", "literature-review", "citation-management", "research-tools"]
+
+[groups.social-media]
+label = "Instagram / Redes sociais"
+topics = ["instagram", "social-media", "social-media-management", "content-creation", "post-scheduler", "social-media-analytics"]
+
+[groups.ai-harness]
+label = "AI Harness / Avaliação e políticas"
+topics = ["llm-evaluation", "guardrails", "prompt-testing", "policy-enforcement", "ai-safety", "responsible-ai"]
+
 [groups.ciberseguranca]
 label = "Cibersegurança"
 topics = ["cybersecurity", "security-tools", "pentesting", "threat-intelligence"]
