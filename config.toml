@@ -1,6 +1,6 @@
-# Configuração do Topic Trending
-# Cada grupo junta várias tags de tópico, porque mantenedores marcam o mesmo assunto
-# com nomes diferentes (llm, large-language-models, generative-ai...).
+# Topic Trending: grupos reorganizados a partir da distribuição aprovada.
+# A coleta continua dinâmica: cada grupo busca repositórios por seus topics;
+# os repositórios de exemplo fornecidos não são fixados nesta configuração.
 
 window_days = 7             # janela usada para medir estrelas ganhas
 top_n = 25                  # repositórios exibidos por grupo
@@ -10,38 +10,42 @@ min_stars = 20              # piso de estrelas para entrar como candidato
 created_within_days = 120   # busca extra por projetos novos
 history_weeks = 26          # semanas no gráfico de histórico de estrelas
 
-[groups.ia-generativa]
-label = "IA generativa / LLM"
-topics = ["llm", "large-language-models", "generative-ai"]
+[groups.agent-runtimes-harnesses]
+label = "Agent Runtimes & Harnesses"
+topics = ["ai-agents", "agent-harness", "multi-agent", "agent-memory", "computer-use", "mcp"]
 
-[groups.agentes]
-label = "Agentes de IA / MCP"
-topics = ["ai-agents", "agents", "mcp", "model-context-protocol"]
+[groups.coding-agents-skills]
+label = "Coding Agents & Skills"
+topics = ["coding-agent", "agent-skills", "claude-code", "codex", "cursor", "mcp"]
 
-[groups.startups-automacao]
-label = "Startups de IA / Automação"
-topics = ["ai-startup", "automation", "workflow-automation", "process-automation", "ai-tools", "productivity"]
+[groups.local-free-llm]
+label = "Local / Free LLM Infrastructure"
+topics = ["local-llm", "llm-inference", "open-source-llm", "llm", "self-hosted", "gpu"]
 
-[groups.plataformas-self-hosted]
-label = "Plataformas de IA self-hosted"
-topics = ["open-webui", "self-hosted", "local-llm", "llm", "chat-ui", "private-ai"]
+[groups.autonomous-security-agents]
+label = "AI Security & Defensive Testing"
+topics = ["ai-security", "security-monitoring", "threat-detection", "vulnerability-management", "incident-response", "security-tools"]
 
-[groups.academico-papers]
-label = "IA acadêmica / Papers"
-topics = ["research-assistant", "academic-writing", "scientific-writing", "literature-review", "citation-management", "research-tools"]
+[groups.computer-use-personal-agents]
+label = "Computer-Use & Personal Agents"
+topics = ["computer-use", "personal-ai-assistant", "mobile-agent", "android-agent", "ios-agent", "desktop-agent"]
 
-[groups.social-media]
-label = "Instagram / Redes sociais"
-topics = ["instagram", "social-media", "social-media-management", "content-creation", "post-scheduler", "social-media-analytics"]
+[groups.creative-generative-tools]
+label = "Creative / Generative Tools"
+topics = ["generative-art", "ai-image-generation", "ai-video-generation", "blender", "3d", "creative-tools"]
 
-[groups.ai-harness]
-label = "AI Harness / Avaliação e políticas"
-topics = ["llm-evaluation", "guardrails", "prompt-testing", "policy-enforcement", "ai-safety", "responsible-ai"]
+[groups.developer-productivity]
+label = "Developer Productivity"
+topics = ["developer-tools", "developer-productivity", "productivity-tools", "file-manager", "desktop-app", "cross-platform"]
 
-[groups.ciberseguranca]
-label = "Cibersegurança"
-topics = ["cybersecurity", "security-tools", "pentesting", "threat-intelligence"]
+[groups.ai-safety-guardrails]
+label = "AI Safety & Guardrails"
+topics = ["ai-safety", "llm-guardrails", "prompt-injection", "ai-governance", "policy-enforcement", "llm-evaluation"]
 
-[groups.espaco]
-label = "Espaço / CubeSat"
-topics = ["cubesat", "satellite", "aerospace", "space", "sdr"]
+[groups.sdr-rf-space]
+label = "SDR / RF / Space"
+topics = ["sdr", "software-defined-radio", "rf", "satellite", "cubesat", "aerospace"]
+
+[groups.automation-workflows]
+label = "Automation & Workflows"
+topics = ["workflow-automation", "business-process-automation", "task-automation", "social-media-management", "content-publishing", "automation"]
