@@ -12,7 +12,8 @@ Live site: https://silvioraof-creator.github.io/topic-trending/
    - `novo` (new): created less than 30 days ago.
    - `poucos forks` (few forks): over 300 stars and fewer than 1 fork per 100 stars. This is a weak sign of inflated stars, so check it by hand.
    - `pico de 1 dia` (1-day spike): over 80% of the window's stars arrived on a single day. This usually means a viral post or a campaign.
-4. **Star history chart.** Above each group's list, a line chart shows cumulative stars at the end of each week for the last `history_weeks` weeks. Tick **comparar** (compare) on up to 5 repositories to overlay them. Hovering over the chart shows each week's total and gain, and a collapsible table lists every number. Cumulative totals are rebuilt backwards from each repository's current star count.
+4. **Search.** A search box at the top filters every group at once by name, topic, language or description (shortcut `/`). It runs in the browser and only covers the repositories in the day's ranking.
+5. **Star history chart.** Above each group's list, a line chart shows cumulative stars at the end of each week for the last `history_weeks` weeks. Tick **comparar** (compare) on up to 5 repositories to overlay them. Hovering over the chart shows each week's total and gain, and a collapsible table lists every number. Cumulative totals are rebuilt backwards from each repository's current star count.
 
 ### Why not the stargazers list?
 
